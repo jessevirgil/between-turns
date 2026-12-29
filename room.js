@@ -1,0 +1,453 @@
+const games = {
+  "tic-tac-toe": {
+    title: "Tic-Tac-Toe",
+    kind: "Take turns · Three in a row",
+    rules: "Place an X or an O. Get three in a row to win.",
+    glyphs: ["×", "○"],
+    pieces: ["X", "O"],
+    controls: "Pick an empty square.",
+    setup: setupTicTacToe,
+  },
+  "four-in-a-row": {
+    title: "Four in a Row",
+    kind: "Take turns · Drop a piece",
+    rules: "Take turns dropping pieces. Line up four in any direction.",
+    glyphs: ["○", "◇"],
+    pieces: ["Gold circle", "Red diamond"],
+    controls: "Choose a column to drop your piece.",
+    setup: setupFourInARow,
+  },
+  "word-guess": {
+    title: "Word Guess",
+    kind: "Play together · Find the word",
+    rules: "Use the clue and take turns guessing letters. You get six misses together.",
+    glyphs: ["1", "2"],
+    controls: "Pick a letter to guess.",
+    setup: setupWordGuess,
+  },
+  "tile-match": {
+    title: "Tile Match",
+    kind: "Play together · Find the pairs",
+    rules: "Flip two tiles to find a pair. A match earns another turn.",
+    glyphs: ["1", "2"],
+    controls: "Pick two tiles to look for a match.",
+    setup: setupTileMatch,
+  },
+};
+
+const symbols = {
+  sun: "☀",
+  moon: "☾",
+  star: "★",
+  heart: "♥",
+  leaf: "☘",
+  flower: "✿",
+  cloud: "☁",
+  diamond: "◆",
+};
+
+const get = (id) => document.getElementById(id);
+const notice = get("notice");
+const roomElement = get("room");
+const board = get("game-board");
+const resetButton = get("new-round");
+const copyButton = get("copy-link");
+const copyLabel = get("copy-label");
+const copyFeedback = get("copy-feedback");
+const inviteLink = get("invite-link");
+const roomId = /^\/room\/([a-f0-9]{24})\/?$/.exec(window.location.pathname)?.[1];
+const endpoint = "/api/rooms/" + roomId;
+const storageKey = "sbs-room:" + roomId;
+let room;
+let token;
+let refreshBoard;
+let connected = false;
+let sending = false;
+let stopped = false;
+let pollTimer;
+let copyTimer;
+
+function setText(element, value) {
+  if (element.textContent !== value) element.textContent = value;
+}
+
+function setControl(button, enabled) {
+  button.setAttribute("aria-disabled", String(!enabled));
+  button.tabIndex = enabled ? 0 : -1;
+}
+
+function actionControl(className) {
+  const control = document.createElement("button");
+  control.type = "button";
+  control.className = "board-button " + className;
+  return control;
+}
+
+function fragmentElement(tag, className, text = "") {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+function setupTicTacToe() {
+  const container = fragmentElement("div", "tic-board");
+  const cells = Array.from({ length: 9 }, (_, index) => {
+    const control = actionControl("tic-cell");
+    const mark = fragmentElement("span", "mark");
+    mark.setAttribute("aria-hidden", "true");
+    control.append(mark);
+    control.addEventListener("click", () => {
+      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { index });
+    });
+    container.append(control);
+    return { control, mark };
+  });
+  board.append(container);
+  return (state, canMove) => {
+    cells.forEach(({ control, mark }, index) => {
+      const value = state.board[index];
+      control.dataset.mark = value ?? "";
+      control.dataset.winning = state.winning.includes(index);
+      const row = Math.floor(index / 3) + 1;
+      const col = index % 3 + 1;
+      const piece = value === null ? "empty" : games["tic-tac-toe"].pieces[value];
+      control.setAttribute("aria-label", "Row " + row + ", column " + col + ", " + piece);
+      mark.className = value === null ? "mark" : "mark mark-" + (value === 0 ? "x" : "o");
+      setControl(control, canMove && value === null);
+    });
+  };
+}
+
+function setupFourInARow() {
+  const container = fragmentElement("div", "drop-board");
+  const columns = Array.from({ length: 7 }, (_, index) => {
+    const control = actionControl("drop-column");
+    const label = fragmentElement("span", "column-label", String(index + 1));
+    label.setAttribute("aria-hidden", "true");
+    control.append(label);
+    const slots = Array.from({ length: 6 }, () => {
+      const slot = fragmentElement("span", "drop-slot");
+      slot.setAttribute("aria-hidden", "true");
+      control.append(slot);
+      return slot;
+    });
+    control.addEventListener("click", () => {
+      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { index });
+    });
+    container.append(control);
+    return { control, slots };
+  });
+  board.append(container);
+  return (state, canMove) => {
+    columns.forEach(({ control, slots }, col) => {
+      const stack = [];
+      slots.forEach((slot, row) => {
+        const index = row * 7 + col;
+        const value = state.board[index];
+        slot.dataset.mark = value ?? "";
+        slot.dataset.winning = state.winning.includes(index);
+        if (value !== null) stack.unshift(games["four-in-a-row"].pieces[value].toLowerCase());
+      });
+      const contents = stack.length ? ", bottom to top: " + stack.join(", ") : ", empty";
+      control.setAttribute("aria-label", "Column " + (col + 1) + contents);
+      setControl(control, canMove && state.board[col] === null);
+    });
+  };
+}
+
+function setupWordGuess() {
+  const container = fragmentElement("div", "word-board");
+  const clue = fragmentElement("p", "word-clue");
+  const clueLabel = fragmentElement("strong", "", "Clue ");
+  const clueText = fragmentElement("span", "");
+  clue.append(clueLabel, clueText);
+  const letters = fragmentElement("p", "word-letters");
+  letters.setAttribute("aria-hidden", "true");
+  const spokenWord = fragmentElement("p", "sr-only");
+  const misses = fragmentElement("p", "word-misses");
+  const keyboard = fragmentElement("div", "word-keyboard");
+  const keys = Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (letter) => {
+    const control = actionControl("word-key");
+    control.textContent = letter;
+    control.addEventListener("click", () => {
+      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { letter });
+    });
+    keyboard.append(control);
+    return control;
+  });
+  container.append(clue, spokenWord, letters, misses, keyboard);
+  board.append(container);
+
+  return (state, canMove) => {
+    setText(clueText, state.clue);
+    const displayed = state.letters.map((letter, index) => letter ?? state.answer?.[index] ?? "");
+    const wordDescription = displayed.map((letter) => letter || "blank").join(", ");
+    setText(spokenWord, "Word: " + wordDescription);
+    while (letters.children.length > displayed.length) letters.lastElementChild.remove();
+    displayed.forEach((letter, index) => {
+      const cell = letters.children[index] || letters.appendChild(fragmentElement("span", "word-letter"));
+      cell.dataset.answer = state.letters[index] === null && Boolean(state.answer);
+      cell.dataset.space = letter === " " || letter === "-";
+      setText(cell, letter);
+    });
+    setText(misses, state.misses + " of " + state.maxMisses + " misses");
+    keys.forEach((control) => {
+      const letter = control.textContent;
+      const guessed = state.guessed.includes(letter);
+      const hit = state.letters.includes(letter);
+      control.dataset.guessed = guessed;
+      control.dataset.hit = hit;
+      control.setAttribute("aria-label", letter + (guessed ? (hit ? ", correct guess" : ", missed guess") : ""));
+      setControl(control, canMove && !guessed);
+    });
+  };
+}
+
+function setupTileMatch() {
+  const container = fragmentElement("div", "tile-board");
+  const tiles = Array.from({ length: 16 }, (_, index) => {
+    const control = actionControl("memory-tile");
+    const symbol = fragmentElement("span", "");
+    symbol.setAttribute("aria-hidden", "true");
+    control.append(symbol);
+    control.addEventListener("click", () => {
+      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { index });
+    });
+    container.append(control);
+    return { control, symbol };
+  });
+  board.append(container);
+  return (state, canMove) => {
+    tiles.forEach(({ control, symbol }, index) => {
+      const value = state.tiles[index];
+      const matched = state.matched.includes(index);
+      const visible = matched || state.revealed.includes(index);
+      const position = "Tile " + (index + 1) + ", ";
+      control.dataset.visible = visible;
+      control.dataset.matched = matched;
+      control.dataset.tile = value ?? "";
+      control.setAttribute("aria-label", position + (visible ? value + (matched ? ", matched" : "") : "face down"));
+      setText(symbol, visible ? (symbols[value] || "") : "·");
+      setControl(control, canMove && !visible && !state.mismatch);
+    });
+  };
+}
+
+function showNotice(title, detail, retry = false) {
+  clearTimeout(pollTimer);
+  stopped = true;
+  roomElement.hidden = true;
+  setText(get("notice-title"), title);
+  setText(get("notice-detail"), detail);
+  get("retry").hidden = !retry;
+  get("notice-home").hidden = false;
+  notice.hidden = false;
+  get("notice-title").focus();
+}
+
+async function request(path = "", data) {
+  const headers = { Accept: "application/json" };
+  const options = { headers, cache: "no-store", signal: AbortSignal.timeout(8000) };
+  if (data) {
+    headers["Content-Type"] = "application/json";
+    options.method = "POST";
+    options.body = JSON.stringify(data);
+  } else if (token) {
+    headers["X-Room-Token"] = token;
+  }
+  const response = await fetch(endpoint + path, options);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(result.error || "Something interrupted the connection.");
+    error.status = response.status;
+    throw error;
+  }
+  return result;
+}
+
+function roomClosed(error, joining = false) {
+  if (error.status === 404 || error.status === 410) {
+    showNotice("This room is closed", "Ask the other player for a fresh invite, or start a new game.");
+    return true;
+  }
+  if ([401, 403].includes(error.status)) {
+    showNotice("Your seat is unavailable", "Reopen the invite in the tab where you started playing, or start a new game.");
+    return true;
+  }
+  if (joining && error.status === 409) {
+    showNotice("This room is full", "Two players have already joined. Start a new game to play together.");
+    return true;
+  }
+  return false;
+}
+
+function receiveRoom(incoming) {
+  if (!incoming || (room && incoming.version < room.version)) return;
+  const initial = !room;
+  room = incoming;
+  connected = true;
+  if (initial) {
+    const game = games[room.game];
+    document.title = game.title + " · Side by Side";
+    setText(get("game-title"), game.title);
+    setText(get("game-kind"), game.kind);
+    setText(get("game-rules"), game.rules);
+    inviteLink.value = window.location.origin + "/room/" + room.id;
+    refreshBoard = game.setup();
+    notice.hidden = true;
+    roomElement.hidden = false;
+  }
+  renderRoom();
+}
+
+function bothReady() {
+  return connected && room.players === 2 && room.online.every(Boolean);
+}
+
+function playerTurnStatus(game, state) {
+  if (!connected) return ["Reconnecting…", "The board will catch up when the connection returns.", "pause", "·"];
+  if (state.result === "draw") return ["It’s a draw", "Start a new round whenever you’re ready.", "finished", "✦"];
+  if (state.result === "lost") return ["Round complete", "The word was " + state.answer + ".", "finished", "✦"];
+  if (state.result === "won") {
+    if (room.game === "tile-match") return ["Every pair matched!", "You cleared the board together.", "finished", "✦"];
+    if (room.game === "word-guess") return ["You found the word!", "You got it together.", "finished", "✦"];
+    const title = state.winner === room.player ? "You won this round!" : "The other player won this round";
+    return [title, "Start a new round whenever you’re ready.", "finished", game.glyphs[state.winner], state.winner];
+  }
+  if (room.players < 2) return ["Waiting for the other player", "Send the invite link to start playing.", "pause", "·"];
+  if (!bothReady()) return ["Waiting for the other player", "The game can continue when they reconnect.", "pause", "·"];
+  if (state.mismatch) return ["Two different tiles", "Take a moment to remember where they are.", "pause", "·"];
+  const currentPlayer = state.turn;
+  const myTurn = currentPlayer === room.player;
+  let detail = game.controls;
+  if (room.game === "tile-match" && state.revealed.length === 1) detail = "Pick one more tile.";
+  if (!myTurn) detail = "The other player is choosing a move.";
+  return [myTurn ? "Your turn" : "Their turn", detail, myTurn ? "active" : "waiting", game.glyphs[currentPlayer], currentPlayer];
+}
+
+function renderRoom() {
+  if (!room || stopped) return;
+  const game = games[room.game];
+  const state = room.state;
+  const [title, detail, tone, icon, player] = playerTurnStatus(game, state);
+  get("game-status").dataset.tone = tone;
+  get("turn-icon").dataset.player = player ?? "";
+  setText(get("turn-icon"), icon);
+  setText(get("status-title"), title);
+  setText(get("status-detail"), detail);
+
+  for (let index = 0; index < 2; index++) {
+    const online = connected && room.online[index];
+    const status = online ? "Connected" : (index >= room.players ? "Seat open" : "Reconnecting");
+    const name = "Player " + (index + 1) + (index === room.player ? " (you)" : "");
+    const piece = game.pieces ? game.pieces[index] + " · " : "";
+    const symbol = get("player-symbol-" + index);
+    symbol.dataset.player = index;
+    setText(symbol, game.glyphs[index]);
+    setText(get("player-name-" + index), name);
+    const connection = get("player-connection-" + index);
+    connection.dataset.online = online;
+    setText(connection, piece + status);
+  }
+
+  resetButton.disabled = !bothReady() || sending;
+  const canMove = bothReady() && !state.result && state.turn === room.player && !sending;
+  refreshBoard(state, canMove);
+}
+
+async function poll() {
+  if (stopped) return;
+  try {
+    const result = await request();
+    receiveRoom(result.room);
+  } catch (error) {
+    if (roomClosed(error)) return;
+    connected = false;
+    renderRoom();
+  } finally {
+    if (!stopped) pollTimer = setTimeout(poll, document.hidden ? 1600 : 750);
+  }
+}
+
+function showActionError(detail = "") {
+  const error = get("action-error");
+  setText(error, detail);
+  error.hidden = !detail;
+}
+
+async function sendAction(action, move) {
+  if (!room || stopped || !bothReady() || sending) return;
+  const version = room.version;
+  sending = true;
+  showActionError();
+  renderRoom();
+  try {
+    const data = { token, version };
+    if (move) data.move = move;
+    const result = await request("/" + action, data);
+    receiveRoom(result.room);
+  } catch (error) {
+    if (!roomClosed(error)) {
+      const detail = error.status === 409 ? "The board changed. Wait a moment and try again." : error.message;
+      showActionError(detail);
+    }
+  } finally {
+    sending = false;
+    renderRoom();
+  }
+}
+
+async function join() {
+  if (!roomId) {
+    showNotice("That link looks incomplete", "Open the full invite link, or pick a game to start a new room.");
+    return;
+  }
+  try {
+    let savedToken;
+    try { savedToken = sessionStorage.getItem(storageKey); } catch {}
+    const result = await request("/join", savedToken ? { token: savedToken } : {});
+    token = result.token;
+    try { sessionStorage.setItem(storageKey, token); } catch {}
+    receiveRoom(result.room);
+    pollTimer = setTimeout(poll, 750);
+  } catch (error) {
+    if (!roomClosed(error, true)) {
+      showNotice("Couldn’t open the room", "Check your connection and try again.", true);
+    }
+  }
+}
+
+resetButton.addEventListener("click", () => sendAction("reset"));
+get("retry").addEventListener("click", () => window.location.reload());
+
+copyButton.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(inviteLink.value);
+    get("share-fallback").hidden = true;
+    setText(copyLabel, "Link copied");
+    setText(copyFeedback, "Invite link copied.");
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      setText(copyLabel, "Copy invite link");
+      setText(copyFeedback, "");
+    }, 2400);
+  } catch {
+    get("share-fallback").hidden = false;
+    inviteLink.focus();
+    inviteLink.select();
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
+  if (typing || event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.defaultPrevented) return;
+  if (room?.game !== "word-guess" || !/^[a-z]$/i.test(event.key)) return;
+  const key = Array.from(board.querySelectorAll(".word-key")).find((button) => button.textContent === event.key.toUpperCase());
+  if (key?.getAttribute("aria-disabled") === "false") {
+    key.click();
+    event.preventDefault();
+  }
+});
+
+join();

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f8f6ef">
+  <title>Game room · Side by Side</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/room.css">
+  <script type="module" src="/room.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="wordmark" href="/" aria-label="Side by Side home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>side by side<span class="wordmark-period">.</span>
+      </a>
+      <a class="back-link" href="/#games">All games</a>
+    </div>
+  </header>
+
+  <main class="shell room-shell">
+    <section class="notice-panel" id="notice">
+      <span class="notice-mark" aria-hidden="true">✦</span>
+      <h1 id="notice-title" tabindex="-1">Opening your room</h1>
+      <p id="notice-detail" role="status">Getting the game ready…</p>
+      <button class="action-button primary-button" type="button" id="retry" hidden>Try again</button>
+      <a class="action-button primary-button" href="/#games" id="notice-home" hidden>Pick a game</a>
+    </section>
+
+    <div id="room" hidden>
+      <div class="room-heading">
+        <div>
+          <div class="game-kind" id="game-kind"></div>
+          <h1 id="game-title"></h1>
+          <p id="game-rules" class="game-rules"></p>
+        </div>
+        <button class="action-button quiet-button" type="button" id="new-round" disabled>
+          New round
+        </button>
+      </div>
+
+      <div class="room-layout">
+        <section class="game-panel" aria-label="Game board">
+          <div class="game-status" id="game-status" role="status" aria-atomic="true">
+            <span class="turn-icon" id="turn-icon" aria-hidden="true"></span>
+            <div>
+              <h2 id="status-title"></h2>
+              <p id="status-detail"></p>
+            </div>
+          </div>
+          <div id="game-board" class="game-board"></div>
+          <div id="action-error" class="action-error" role="status" hidden></div>
+        </section>
+
+        <aside class="room-side" aria-label="Room details">
+          <section class="invite-panel">
+            <div class="invite-motif" aria-hidden="true">
+              <span class="invite-chip chip-one">✦</span><span class="invite-chip chip-two">✳</span>
+            </div>
+            <h2>Invite someone</h2>
+            <p>Send this link to the other player. It opens right here in their browser.</p>
+            <button class="action-button primary-button copy-button" id="copy-link" type="button">
+              <span class="copy-icon" aria-hidden="true"></span><span id="copy-label">Copy invite link</span>
+            </button>
+            <label class="share-fallback" id="share-fallback" hidden>
+              <span>Select and copy the link</span>
+              <input type="text" spellcheck="false" readonly id="invite-link">
+            </label>
+            <span class="sr-only" id="copy-feedback" role="status"></span>
+          </section>
+
+          <section class="players-panel">
+            <h2>Players</h2>
+            <ul class="players-list">
+              <li class="player">
+                <span class="player-symbol" id="player-symbol-0" aria-hidden="true"></span>
+                <div class="player-info">
+                  <span class="player-name" id="player-name-0">Player 1</span>
+                  <span class="player-connection" id="player-connection-0"></span>
+                </div>
+              </li>
+              <li class="player">
+                <span class="player-symbol" id="player-symbol-1" aria-hidden="true"></span>
+                <div class="player-info">
+                  <span class="player-name" id="player-name-1">Player 2</span>
+                  <span class="player-connection" id="player-connection-1"></span>
+                </div>
+              </li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

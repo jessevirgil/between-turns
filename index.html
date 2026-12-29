@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f6ef">
+  <meta name="description" content="Easy games for two. Start a room, share a link, and play together in your browser.">
+  <title>Side by Side · Games for two</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/landing.css">
+  <script src="/landing.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="page-width header-content">
+      <a class="wordmark" href="/" aria-label="Side by Side home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+        side by side<span class="wordmark-period">.</span>
+      </a>
+      <button type="button" class="join-button" data-open-join>
+        <span class="link-icon" aria-hidden="true"></span>
+        Join a room
+      </button>
+    </div>
+  </header>
+
+  <main class="page-width">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <h1 id="hero-title">A little play<br class="wide-break"> goes a long way.</h1>
+        <p>Easy games for two, with room to talk. Pick a game, share the link, and play together.</p>
+        <a class="primary-button" href="#games">Pick a game</a>
+        <p class="hero-note"><span class="note-check" aria-hidden="true">✓</span> No accounts or downloads</p>
+      </div>
+      <div class="hero-art" aria-hidden="true"><div class="hero-picture"></div></div>
+    </section>
+
+    <section class="games" id="games" aria-labelledby="games-title">
+      <h2 id="games-title">Choose a game</h2>
+      <p class="landing-error" id="landing-error" role="status" hidden></p>
+      <div class="game-grid">
+        <article class="game-card">
+          <div class="card-art tic-tac-art" aria-hidden="true">
+            <div class="tic-tac-board">
+              <i class="art-cross"></i><i></i><i class="art-ring"></i>
+              <i></i><i class="art-cross"></i><i></i>
+              <i class="art-ring"></i><i></i><i class="art-cross"></i>
+            </div>
+          </div>
+          <div class="card-content">
+            <div class="game-mode"><span aria-hidden="true"></span> Play against each other</div>
+            <h3>Tic-Tac-Toe</h3>
+            <p>Make a line of three Xs or Os.</p>
+            <button type="button" class="game-button" data-create="tic-tac-toe" aria-label="Start Tic-Tac-Toe">Start game</button>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art four-art" aria-hidden="true">
+            <div class="four-board">
+              <i></i><i></i><i></i><i></i><i></i>
+              <i></i><i></i><i class="four-green"></i><i></i><i></i>
+              <i></i><i class="four-orange"></i><i class="four-green"></i><i class="four-orange"></i><i></i>
+              <i class="four-orange"></i><i class="four-green"></i><i class="four-green"></i><i class="four-orange"></i><i class="four-orange"></i>
+            </div>
+          </div>
+          <div class="card-content">
+            <div class="game-mode"><span aria-hidden="true"></span> Play against each other</div>
+            <h3>Four in a Row</h3>
+            <p>Drop a piece and line up four.</p>
+            <button type="button" class="game-button" data-create="four-in-a-row" aria-label="Start Four in a Row">Start game</button>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art word-art" aria-hidden="true">
+            <div class="word-tiles">
+              <span>P</span><span>L</span><span>A</span><span>Y</span>
+            </div>
+          </div>
+          <div class="card-content">
+            <div class="game-mode coop"><span aria-hidden="true"></span> Play together</div>
+            <h3>Word Guess</h3>
+            <p>Use a clue to uncover a word, one letter at a time.</p>
+            <button type="button" class="game-button" data-create="word-guess" aria-label="Start Word Guess">Start game</button>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art match-art" aria-hidden="true">
+            <div class="match-tiles">
+              <i class="match-face match-star">✦</i>
+              <i class="match-back"></i>
+              <i class="match-back"></i>
+              <i class="match-face match-star">✦</i>
+            </div>
+          </div>
+          <div class="card-content">
+            <div class="game-mode coop"><span aria-hidden="true"></span> Play together</div>
+            <h3>Tile Match</h3>
+            <p>Flip tiles and remember where the pairs are hiding.</p>
+            <button type="button" class="game-button" data-create="tile-match" aria-label="Start Tile Match">Start game</button>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="join-dialog" aria-labelledby="join-title">
+    <button type="button" class="dialog-close" data-close-join aria-label="Close join room dialog">×</button>
+    <h2 id="join-title">Join a room</h2>
+    <form id="join-form">
+      <label for="join-input">Invite link</label>
+      <input id="join-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="join-error" required autofocus>
+      <p id="join-error" class="form-error" role="status"></p>
+      <button type="submit" class="primary-button">Join game</button>
+    </form>
+  </dialog>
+</body>
+</html>
