@@ -29,7 +29,7 @@ function randomHex(bytes) {
 }
 
 function expiredRoom() {
-  return new RequestError(410, 'This room has expired. Pick a game to start a new one.');
+  return new RequestError(410, 'This room has expired. Create a new room to play.');
 }
 
 function conflict() {
@@ -48,7 +48,7 @@ function playerView(room, player, now) {
     players: room.seats.filter(Boolean).length,
     online: onlinePlayers(room, now),
     version: room.version,
-    state: gameView(room.game, room.state),
+    state: room.game === null ? null : gameView(room.game, room.state),
   };
 }
 
@@ -86,7 +86,7 @@ async function readBody(request) {
 }
 
 async function createRoom(db, game, now) {
-  if (!GAME_IDS.includes(game)) throw new RequestError(400, 'Choose a game from the game list.');
+  if (game !== null && !GAME_IDS.includes(game)) throw new RequestError(400, 'Choose a game from the game list.');
 
   const token = randomHex(24);
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -97,7 +97,7 @@ async function createRoom(db, game, now) {
       version: 0,
       firstTurn: 0,
       hideAt: null,
-      state: createGame(game),
+      state: game === null ? null : createGame(game),
     };
 
     const inserted = await db.prepare(
@@ -117,8 +117,8 @@ async function createRoom(db, game, now) {
 
 function startNextRound(room, game) {
   const previousAnswer = game === room.game ? room.state.answer : undefined;
+  room.firstTurn = room.game === null ? 0 : 1 - room.firstTurn;
   room.game = game;
-  room.firstTurn = 1 - room.firstTurn;
   room.state = createGame(game, room.firstTurn, previousAnswer);
   room.hideAt = null;
 }
@@ -163,6 +163,7 @@ function useRoom(room, action, body, now) {
   }
 
   if (action === 'move' || action === 'reset') {
+    if (room.game === null) throw new RequestError(409, 'Choose a game before you play.');
     if (!onlinePlayers(room, now).every(Boolean)) {
       throw new RequestError(409, 'Wait until both players are connected.');
     }
@@ -225,7 +226,7 @@ export function createHandler(assets) {
         }
         const now = Date.now();
         if (pathname === '/api/rooms' && request.method === 'POST') {
-          const { game } = await readBody(request);
+          const { game = null } = await readBody(request);
           return json(await createRoom(env.DB, game, now), 201);
         }
 

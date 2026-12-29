@@ -52,6 +52,10 @@ const roomElement = get("room");
 const board = get("game-board");
 const resetButton = get("new-round");
 const changeGameButton = get("change-game");
+const chooseGameButton = get("choose-game");
+const choosePanel = get("choose-panel");
+const gamePanel = get("game-panel");
+const roomLayout = get("room-layout");
 const gamePicker = get("game-picker");
 const pickerForm = get("game-picker-form");
 const cancelSwitchButton = get("close-game-picker");
@@ -72,6 +76,7 @@ let sending = false;
 let stopped = false;
 let pollTimer;
 let copyTimer;
+let pickerOpener;
 
 function setText(element, value) {
   if (element.textContent !== value) element.textContent = value;
@@ -276,15 +281,15 @@ async function request(path = "", data) {
 
 function roomClosed(error, joining = false) {
   if (error.status === 404 || error.status === 410) {
-    showNotice("This room is closed", "Ask the other player for a fresh invite, or start a new game.");
+    showNotice("This room is closed", "Ask the other player for a fresh invite or create a new room.");
     return true;
   }
   if ([401, 403].includes(error.status)) {
-    showNotice("Your seat is unavailable", "Reopen the invite in the tab where you started playing, or start a new game.");
+    showNotice("Your seat is unavailable", "Reopen the invite in the tab where you joined or create a new room.");
     return true;
   }
   if (joining && error.status === 409) {
-    showNotice("This room is full", "Two players have already joined. Start a new game to play together.");
+    showNotice("This room is full", "Two players have already joined. Create a new room to play together.");
     return true;
   }
   return false;
@@ -293,33 +298,38 @@ function roomClosed(error, joining = false) {
 function receiveRoom(incoming, requestedFrom = room) {
   if (stopped || !incoming) return;
   if (room && (incoming.version < room.version || (incoming.version === room.version && requestedFrom !== room))) return;
+  const initial = !room;
   const previousGame = room?.game;
   room = incoming;
   connected = true;
 
   const changedGame = previousGame !== room.game;
-  const focusWasOnBoard = changedGame && board.contains(document.activeElement);
+  const focusNeedsRestoring = changedGame && (board.contains(document.activeElement) || choosePanel.contains(document.activeElement));
   if (changedGame) {
     const game = games[room.game];
-    document.title = game.title + " · Side by Side";
-    setText(get("game-title"), game.title);
-    setText(get("game-kind"), game.kind);
-    setText(get("game-rules"), game.rules);
+    document.title = (game?.title ?? "Game room") + " · Side by Side";
+    setText(get("game-title"), game?.title ?? "Your game room");
+    setText(get("game-kind"), game?.kind ?? "");
+    setText(get("game-rules"), game?.rules ?? "");
     board.replaceChildren();
-    refreshBoard = game.setup();
-    if (previousGame) {
+    refreshBoard = game?.setup();
+    gamePanel.hidden = !game;
+    resetButton.hidden = !game;
+    changeGameButton.hidden = !game;
+    choosePanel.hidden = Boolean(game);
+    roomLayout.dataset.lobby = !game;
+    if (!initial && game) {
       showActionError();
       setText(get("game-change-status"), "Now playing " + game.title + ".");
     }
   }
-  if (!previousGame) {
+  if (initial) {
     inviteLink.value = window.location.origin + "/room/" + room.id;
     notice.hidden = true;
     roomElement.hidden = false;
-    changeGameButton.hidden = false;
   }
   renderRoom(changedGame ? previousGame : undefined);
-  if (focusWasOnBoard) get("game-title").focus({ preventScroll: true });
+  if (focusNeedsRestoring) get("game-title").focus({ preventScroll: true });
 }
 
 function bothReady() {
@@ -351,32 +361,40 @@ function renderRoom(previousGame) {
   if (!room || stopped) return;
   const game = games[room.game];
   const state = room.state;
-  get("room-layout").dataset.inviting = room.players < 2;
-  const [title, detail, tone, icon, player] = playerTurnStatus(game, state);
-  get("game-status").dataset.tone = tone;
-  get("turn-icon").dataset.player = player ?? "";
-  setText(get("turn-icon"), icon);
-  setText(get("status-title"), title);
-  setText(get("status-detail"), detail);
+  roomLayout.dataset.inviting = room.players < 2;
+  if (game) {
+    const [title, detail, tone, icon, player] = playerTurnStatus(game, state);
+    get("game-status").dataset.tone = tone;
+    get("turn-icon").dataset.player = player ?? "";
+    setText(get("turn-icon"), icon);
+    setText(get("status-title"), title);
+    setText(get("status-detail"), detail);
+    resetButton.disabled = !bothReady() || sending;
+    const canMove = bothReady() && !state.result && state.turn === room.player && !sending;
+    refreshBoard(state, canMove);
+  } else {
+    const help = bothReady()
+      ? "You’re both here. Either player can choose the first game."
+      : "Choose a game now or wait for the other player to join.";
+    setText(get("choose-help"), help);
+  }
 
   for (let index = 0; index < 2; index++) {
     const online = connected && room.online[index];
     const status = online ? "Connected" : (index >= room.players ? "Seat open" : "Reconnecting");
     const name = "Player " + (index + 1) + (index === room.player ? " (you)" : "");
-    const piece = game.pieces ? game.pieces[index] + " · " : "";
+    const piece = game?.pieces ? game.pieces[index] + " · " : "";
     const symbol = get("player-symbol-" + index);
     symbol.dataset.player = index;
-    setText(symbol, game.glyphs[index]);
+    setText(symbol, game?.glyphs[index] ?? String(index + 1));
     setText(get("player-name-" + index), name);
     const connection = get("player-connection-" + index);
     connection.dataset.online = online;
     setText(connection, piece + status);
   }
 
-  resetButton.disabled = !bothReady() || sending;
   changeGameButton.disabled = !connected || sending;
-  const canMove = bothReady() && !state.result && state.turn === room.player && !sending;
-  refreshBoard(state, canMove);
+  chooseGameButton.disabled = !connected || sending;
   if (gamePicker.open) renderPicker(previousGame);
 }
 
@@ -402,7 +420,7 @@ function showActionError(detail = "", error = get("action-error")) {
 
 async function sendAction(action, payload = {}) {
   const switching = action === "switch";
-  if (!room || stopped || sending || !(switching ? connected : bothReady())) return;
+  if (!room || stopped || sending || !(switching ? connected : room.game && bothReady())) return;
   const requestedFrom = room;
   const errorTarget = switching ? pickerError : undefined;
   let switched = false;
@@ -425,7 +443,6 @@ async function sendAction(action, payload = {}) {
     renderRoom();
     if (switched) {
       gamePicker.close();
-      changeGameButton.focus();
     }
   }
 }
@@ -447,20 +464,27 @@ const gameOptions = Object.entries(games).map(([id, game]) => {
 
 function renderPicker(previousGame) {
   const selection = pickerForm.elements.game;
-  if (previousGame && selection.value === previousGame) selection.value = room.game;
+  const currentGame = room.game ?? "";
+  if (previousGame !== undefined && selection.value === (previousGame ?? "")) selection.value = currentGame;
   for (const { input, current } of gameOptions) {
     current.hidden = input.value !== room.game;
     if (current.hidden) input.removeAttribute("aria-describedby");
     else input.setAttribute("aria-describedby", current.id);
   }
-  switchGameButton.disabled = !connected || sending || selection.value === room.game;
+  switchGameButton.disabled = !connected || sending || !selection.value || selection.value === currentGame;
   cancelSwitchButton.disabled = sending;
-  setText(switchGameButton, sending ? "Switching…" : "Switch game");
+  setText(get("game-picker-title"), currentGame ? "Change game" : "Choose a game");
+  setText(get("game-picker-help"), currentGame
+    ? "Switching starts a fresh game for both players in this room. The invite link stays the same."
+    : "The game you choose opens in this room for both players.");
+  const buttonLabel = currentGame ? "Switch game" : "Start game";
+  const pendingLabel = currentGame ? "Switching…" : "Starting…";
+  setText(switchGameButton, sending ? pendingLabel : buttonLabel);
 }
 
 async function join() {
   if (!roomId) {
-    showNotice("That link looks incomplete", "Open the full invite link, or pick a game to start a new room.");
+    showNotice("That link looks incomplete", "Open the full invite link or create a new room.");
     return;
   }
   try {
@@ -481,15 +505,24 @@ async function join() {
 resetButton.addEventListener("click", () => sendAction("reset"));
 get("retry").addEventListener("click", () => window.location.reload());
 
-changeGameButton.addEventListener("click", () => {
-  pickerForm.elements.game.value = room.game;
+function openPicker(event) {
+  pickerOpener = event.currentTarget;
+  for (const { input } of gameOptions) input.checked = input.value === room.game;
   showActionError("", pickerError);
   renderPicker();
   gamePicker.showModal();
-  pickerForm.querySelector("input:checked")?.focus();
-});
+  (pickerForm.querySelector("input:checked") ?? gameOptions[0].input).focus();
+}
+
+chooseGameButton.addEventListener("click", openPicker);
+changeGameButton.addEventListener("click", openPicker);
 
 cancelSwitchButton.addEventListener("click", () => gamePicker.close());
+gamePicker.addEventListener("close", () => {
+  if (stopped) return;
+  const focusTarget = pickerOpener?.closest("[hidden]") || pickerOpener?.disabled ? get("game-title") : pickerOpener;
+  focusTarget?.focus({ preventScroll: true });
+});
 gamePicker.addEventListener("cancel", (event) => {
   if (sending) event.preventDefault();
 });

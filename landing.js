@@ -2,8 +2,8 @@ const joinDialog = document.querySelector('#join-dialog');
 const joinForm = document.querySelector('#join-form');
 const joinInput = document.querySelector('#join-input');
 const joinError = document.querySelector('#join-error');
-const landingError = document.querySelector('#landing-error');
-const gameButtons = [...document.querySelectorAll('[data-create]')];
+const createButtons = [...document.querySelectorAll('[data-create]')];
+const createErrors = document.querySelectorAll('.landing-error');
 const roomPath = /^\/room\/([a-f0-9]{24})\/?$/;
 
 function showMessage(element, message) {
@@ -30,22 +30,24 @@ joinForm.addEventListener('submit', (event) => {
     if (url.origin !== window.location.origin || !roomPath.test(url.pathname)) throw new Error();
     window.location.assign(url.pathname);
   } catch {
-    showMessage(joinError, 'Paste a game invite link from Side by Side.');
+    showMessage(joinError, 'Paste a room invite link from Side by Side.');
     joinInput.focus();
   }
 });
 
-gameButtons.forEach((button) => {
+createButtons.forEach((button) => {
   button.addEventListener('click', async () => {
-    showMessage(landingError, '');
-    gameButtons.forEach((gameButton) => { gameButton.disabled = true; });
+    const game = button.dataset.create;
+    const errorMessage = document.getElementById(button.getAttribute('aria-describedby'));
+    createErrors.forEach((error) => { error.textContent = ''; });
+    createButtons.forEach((createButton) => { createButton.disabled = true; });
     button.setAttribute('aria-busy', 'true');
 
     try {
       const response = await fetch('/api/rooms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ game: button.dataset.create }),
+        body: JSON.stringify(game ? { game } : {}),
         signal: AbortSignal.timeout(12000),
       });
       const result = await response.json();
@@ -54,9 +56,8 @@ gameButtons.forEach((button) => {
       sessionStorage.setItem('sbs-room:' + id, token);
       window.location.assign('/room/' + id);
     } catch {
-      showMessage(landingError, 'Could not start a room. Please try again.');
-      landingError.scrollIntoView({ block: 'nearest' });
-      gameButtons.forEach((gameButton) => { gameButton.disabled = false; });
+      errorMessage.textContent = 'Could not start a room. Please try again.';
+      createButtons.forEach((createButton) => { createButton.disabled = false; });
       button.removeAttribute('aria-busy');
       button.focus();
     }
@@ -65,7 +66,7 @@ gameButtons.forEach((button) => {
 
 window.addEventListener('pageshow', (event) => {
   if (!event.persisted) return;
-  gameButtons.forEach((button) => {
+  createButtons.forEach((button) => {
     button.disabled = false;
     button.removeAttribute('aria-busy');
   });

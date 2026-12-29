@@ -196,13 +196,34 @@ button:disabled {
   text-wrap: balance;
 }
 
-.hero-copy > p:not(.hero-note) {
+.hero-summary {
   max-width: 410px;
   margin: 23px 0 25px;
   color: var(--muted);
   font-size: clamp(1.0625rem, 1.5vw, 1.1875rem);
   line-height: 1.6;
   text-wrap: pretty;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 19px;
+}
+
+.browse-link {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--action);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.browse-link:hover {
+  color: var(--ink);
+  text-decoration-thickness: 2px;
 }
 
 .primary-button {
@@ -590,8 +611,15 @@ button:disabled {
   font-weight: 650;
 }
 
-.landing-error {
-  margin: 0 0 13px;
+.landing-error,
+.card-content .landing-error {
+  margin: 0;
+  color: #8f3f30;
+  font-size: 0.875rem;
+}
+
+.landing-error:not(:empty) {
+  margin-top: 8px;
 }
 
 dialog {
@@ -693,7 +721,7 @@ dialog .primary-button {
     font-size: clamp(2.5rem, 6.9vw, 3.85rem);
   }
 
-  .hero-copy > p:not(.hero-note) {
+  .hero-summary {
     margin-block: 15px 18px;
   }
 
@@ -742,7 +770,7 @@ dialog .primary-button {
     text-wrap: initial;
   }
 
-  .hero-copy > p:not(.hero-note) {
+  .hero-summary {
     margin-block: 13px 18px;
   }
 

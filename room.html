@@ -27,7 +27,7 @@
       <h1 id="notice-title" tabindex="-1">Opening your room</h1>
       <p id="notice-detail" role="status">Getting the game ready…</p>
       <button class="action-button primary-button" type="button" id="retry" hidden>Try again</button>
-      <a class="action-button primary-button" href="/#games" id="notice-home" hidden>Pick a game</a>
+      <a class="action-button primary-button" href="/" id="notice-home" hidden>Create a room</a>
     </section>
 
     <div id="room" hidden>
@@ -37,14 +37,14 @@
           <h1 id="game-title" tabindex="-1"></h1>
           <p id="game-rules" class="game-rules"></p>
         </div>
-        <button class="action-button quiet-button" type="button" id="new-round" disabled>
+        <button class="action-button quiet-button" type="button" id="new-round" hidden disabled>
           New round
         </button>
       </div>
       <p class="sr-only" id="game-change-status" role="status"></p>
 
       <div class="room-layout" id="room-layout">
-        <section class="game-panel" aria-label="Game board">
+        <section class="game-panel" id="game-panel" aria-label="Game board" hidden>
           <div class="game-status" id="game-status" role="status" aria-atomic="true">
             <span class="turn-icon" id="turn-icon" aria-hidden="true"></span>
             <div>
@@ -93,6 +93,12 @@
             </ul>
           </section>
         </aside>
+
+        <section class="choose-panel" id="choose-panel" aria-labelledby="choose-title" hidden>
+          <h2 id="choose-title">Start playing</h2>
+          <p id="choose-help">Choose a game now or wait for the other player to join.</p>
+          <button class="action-button quiet-button" id="choose-game" type="button" aria-haspopup="dialog">Choose a game</button>
+        </section>
       </div>
     </div>
   </main>
