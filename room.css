@@ -432,8 +432,9 @@ h1, h2, p { margin: 0; }
 }
 
 @media (max-width: 465px) {
-  .header-inner { min-height: 63px; }
-  .wordmark { font-size: 1.43rem; }
+  .header-inner { min-height: 63px; gap: 8px; }
+  .wordmark { font-size: clamp(1.14rem, 7vw, 1.43rem); }
+  #change-game { padding-inline: 10px; font-size: .84rem; }
   .room-heading { display: grid; align-items: start; gap: 13px; margin-bottom: 16px; }
   .room-heading .action-button { justify-self: start; min-height: 42px; padding-block: 9px; }
   .room-side { grid-template-columns: 1fr; }
