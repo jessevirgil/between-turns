@@ -28,10 +28,10 @@
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <h1 id="hero-title">A little play<br class="wide-break"> goes a long way.</h1>
-        <p class="hero-summary">Create a room for two and share the link. Choose a game together once you’re both in.</p>
+        <p class="hero-summary">Easy games for two, with room to talk. Pick a game or share a room first and decide together.</p>
         <div class="hero-actions">
-          <button class="primary-button" type="button" data-create="" aria-describedby="landing-error">Create a room</button>
-          <a class="browse-link" href="#games">Browse games</a>
+          <button class="primary-button" type="button" data-create data-pick aria-describedby="landing-error">Pick a game</button>
+          <button class="secondary-button" type="button" data-create aria-describedby="landing-error">Create a room</button>
         </div>
         <p class="landing-error" id="landing-error" role="status"></p>
         <p class="hero-note"><span class="note-check" aria-hidden="true">✓</span> No accounts or downloads</p>
@@ -40,7 +40,7 @@
     </section>
 
     <section class="games" id="games" aria-labelledby="games-title">
-      <h2 id="games-title">Choose a game</h2>
+      <h2 id="games-title">Available games</h2>
       <div class="game-grid">
         <article class="game-card">
           <div class="card-art tic-tac-art" aria-hidden="true">
@@ -54,8 +54,6 @@
             <div class="game-mode"><span aria-hidden="true"></span> Play against each other</div>
             <h3>Tic-Tac-Toe</h3>
             <p>Make a line of three Xs or Os.</p>
-            <button type="button" class="game-button" data-create="tic-tac-toe" aria-label="Start Tic-Tac-Toe" aria-describedby="tic-tac-error">Start game</button>
-            <p class="landing-error" id="tic-tac-error" role="status"></p>
           </div>
         </article>
 
@@ -72,8 +70,6 @@
             <div class="game-mode"><span aria-hidden="true"></span> Play against each other</div>
             <h3>Four in a Row</h3>
             <p>Drop a piece and line up four.</p>
-            <button type="button" class="game-button" data-create="four-in-a-row" aria-label="Start Four in a Row" aria-describedby="four-error">Start game</button>
-            <p class="landing-error" id="four-error" role="status"></p>
           </div>
         </article>
 
@@ -87,8 +83,6 @@
             <div class="game-mode coop"><span aria-hidden="true"></span> Play together</div>
             <h3>Word Guess</h3>
             <p>Use a clue to uncover a word, one letter at a time.</p>
-            <button type="button" class="game-button" data-create="word-guess" aria-label="Start Word Guess" aria-describedby="word-error">Start game</button>
-            <p class="landing-error" id="word-error" role="status"></p>
           </div>
         </article>
 
@@ -105,8 +99,64 @@
             <div class="game-mode coop"><span aria-hidden="true"></span> Play together</div>
             <h3>Tile Match</h3>
             <p>Flip tiles and remember where the pairs are hiding.</p>
-            <button type="button" class="game-button" data-create="tile-match" aria-label="Start Tile Match" aria-describedby="tile-error">Start game</button>
-            <p class="landing-error" id="tile-error" role="status"></p>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art guest-art" aria-hidden="true"><div class="guest-cards"><i></i><span>?</span></div></div>
+          <div class="card-content">
+            <div class="game-mode coop"><span aria-hidden="true"></span> Play together</div>
+            <h3>Mystery Guest</h3>
+            <p>Compare clues and figure out who the mystery guest is.</p>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art category-art" aria-hidden="true"><div class="category-pad"><span>B</span><i></i><i></i><i></i></div></div>
+          <div class="card-content">
+            <div class="game-mode coop"><span aria-hidden="true"></span> Play together</div>
+            <h3>Category Challenge</h3>
+            <p>Find answers that fit a category and start with the same letter.</p>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art fleet-art" aria-hidden="true"><div class="fleet-map"><i></i><i></i><i></i></div></div>
+          <div class="card-content">
+            <div class="game-mode"><span aria-hidden="true"></span> Play against each other</div>
+            <h3>Fleet Search</h3>
+            <p>Take turns searching the sea to find the other player’s hidden fleet.</p>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art puzzle-art" aria-hidden="true"><div class="puzzle-picture"><i></i><i></i><i></i><i></i></div></div>
+          <div class="card-content">
+            <div class="game-mode coop"><span aria-hidden="true"></span> Play together</div>
+            <h3>Picture Puzzle</h3>
+            <p>Swap tiles until the picture comes together.</p>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art blocks-art" aria-hidden="true">
+            <div class="art-pixels"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="card-content">
+            <div class="game-mode coop"><span aria-hidden="true"></span> Build together</div>
+            <h3>Block Builder</h3>
+            <p>Build a colorful mosaic on a shared grid.</p>
+          </div>
+        </article>
+
+        <article class="game-card">
+          <div class="card-art music-art" aria-hidden="true">
+            <div class="music-steps"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="card-content">
+            <div class="game-mode coop"><span aria-hidden="true"></span> Make music together</div>
+            <h3>Music Lab</h3>
+            <p>Place notes on a shared grid and play back the loop you make.</p>
           </div>
         </article>
       </div>

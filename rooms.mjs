@@ -48,7 +48,7 @@ function playerView(room, player, now) {
     players: room.seats.filter(Boolean).length,
     online: onlinePlayers(room, now),
     version: room.version,
-    state: room.game === null ? null : gameView(room.game, room.state),
+    state: room.game === null ? null : gameView(room.game, room.state, player),
   };
 }
 
@@ -116,10 +116,10 @@ async function createRoom(db, game, now) {
 }
 
 function startNextRound(room, game) {
-  const previousAnswer = game === room.game ? room.state.answer : undefined;
+  const previousState = game === room.game ? room.state : undefined;
   room.firstTurn = room.game === null ? 0 : 1 - room.firstTurn;
   room.game = game;
-  room.state = createGame(game, room.firstTurn, previousAnswer);
+  room.state = createGame(game, room.firstTurn, previousState);
   room.hideAt = null;
 }
 

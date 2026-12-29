@@ -1,4 +1,11 @@
-export const GAME_IDS = Object.freeze(['tic-tac-toe', 'four-in-a-row', 'word-guess', 'tile-match']);
+import { gameRules as wordGames } from './extra-word-rules.mjs';
+import { gameRules as boardGames } from './extra-board-rules.mjs';
+import { gameRules as creativeGames } from './extra-creative-rules.mjs';
+
+const additionalGames = { ...wordGames, ...boardGames, ...creativeGames };
+export const GAME_IDS = Object.freeze([
+  'tic-tac-toe', 'four-in-a-row', 'word-guess', 'tile-match', ...Object.keys(additionalGames),
+]);
 
 const TIC_TAC_TOE = { rows: 3, columns: 3, target: 3, gravity: false };
 const FOUR_IN_A_ROW = { rows: 6, columns: 7, target: 4, gravity: true };
@@ -47,8 +54,9 @@ function shuffledTiles() {
   return tiles;
 }
 
-export function createGame(id, startingPlayer = 0, previousAnswer) {
+export function createGame(id, startingPlayer = 0, previousState) {
   const round = { turn: startingPlayer, result: null, winner: null, lastMove: null };
+  if (Object.hasOwn(additionalGames, id)) return additionalGames[id].create(round, previousState);
   switch (id) {
     case 'tic-tac-toe':
     case 'four-in-a-row': {
@@ -56,7 +64,7 @@ export function createGame(id, startingPlayer = 0, previousAnswer) {
       return { ...round, board: Array(rows * columns).fill(null), winning: [] };
     }
     case 'word-guess': {
-      const words = WORDS.filter(([answer]) => answer !== previousAnswer);
+      const words = WORDS.filter(([answer]) => answer !== previousState?.answer);
       const [answer, clue] = words[Math.floor(Math.random() * words.length)];
       return { ...round, answer, clue, guessed: [], misses: 0 };
     }
@@ -167,7 +175,9 @@ export function hideMismatch(state) {
 }
 
 export function playMove(id, state, player, move) {
-  if (state.result !== null || state.turn !== player || !move) return false;
+  const game = Object.hasOwn(additionalGames, id) ? additionalGames[id] : null;
+  if (state.result !== null || (!game?.freePlay && state.turn !== player) || !move) return false;
+  if (game) return game.move(state, player, move);
 
   switch (id) {
     case 'tic-tac-toe':
@@ -183,9 +193,12 @@ export function playMove(id, state, player, move) {
   }
 }
 
-export function gameView(id, state) {
+export function gameView(id, state, player) {
   const { turn, result, winner, lastMove } = state;
   const round = { turn, result, winner, lastMove: lastMove ? { ...lastMove } : null };
+  if (Object.hasOwn(additionalGames, id)) {
+    return { ...additionalGames[id].view(state, player), ...round };
+  }
   switch (id) {
     case 'tic-tac-toe':
     case 'four-in-a-row':

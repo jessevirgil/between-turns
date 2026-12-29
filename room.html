@@ -9,6 +9,9 @@
   <title>Game room · Side by Side</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/room.css">
+  <link rel="stylesheet" href="/extra-word.css">
+  <link rel="stylesheet" href="/extra-board.css">
+  <link rel="stylesheet" href="/extra-creative.css">
   <script type="module" src="/room.js"></script>
 </head>
 <body>
@@ -79,16 +82,18 @@
             <h2>Players</h2>
             <ul class="players-list">
               <li class="player">
-                <span class="player-symbol" id="player-symbol-0" aria-hidden="true"></span>
+                <span class="player-avatar" data-seat="0" aria-hidden="true"></span>
                 <div class="player-info">
                   <span class="player-name" id="player-name-0">Player 1</span>
+                  <span class="player-piece" id="player-piece-0" hidden></span>
                   <span class="player-connection" id="player-connection-0"></span>
                 </div>
               </li>
               <li class="player">
-                <span class="player-symbol" id="player-symbol-1" aria-hidden="true"></span>
+                <span class="player-avatar" data-seat="1" aria-hidden="true"></span>
                 <div class="player-info">
                   <span class="player-name" id="player-name-1">Player 2</span>
+                  <span class="player-piece" id="player-piece-1" hidden></span>
                   <span class="player-connection" id="player-connection-1"></span>
                 </div>
               </li>
@@ -99,7 +104,7 @@
         <section class="choose-panel" id="choose-panel" aria-labelledby="choose-title" hidden>
           <h2 id="choose-title">Start playing</h2>
           <p id="choose-help">Choose a game now or wait for the other player to join.</p>
-          <button class="action-button quiet-button" id="choose-game" type="button" aria-haspopup="dialog">Choose a game</button>
+          <button class="action-button quiet-button" id="choose-game" type="button" aria-haspopup="dialog">Pick a game</button>
         </section>
       </div>
     </div>
@@ -110,7 +115,7 @@
       <h2 id="game-picker-title">Change game</h2>
       <p id="game-picker-help">Switching starts a fresh game for both players in this room. The invite link stays the same.</p>
       <fieldset class="game-options" id="game-options">
-        <legend class="sr-only">Choose a game</legend>
+        <legend class="sr-only">Available games</legend>
       </fieldset>
       <p class="picker-error" id="picker-error" role="status" hidden></p>
       <div class="picker-actions">

@@ -1,3 +1,7 @@
+import { gameClients as wordGames } from "./extra-word-client.js";
+import { gameClients as boardGames } from "./extra-board-client.js";
+import { gameClients as creativeGames } from "./extra-creative-client.js";
+
 const games = {
   "tic-tac-toe": {
     title: "Tic-Tac-Toe",
@@ -33,6 +37,9 @@ const games = {
     controls: "Pick two tiles to look for a match.",
     setup: setupTileMatch,
   },
+  ...wordGames,
+  ...boardGames,
+  ...creativeGames,
 };
 
 const symbols = {
@@ -279,6 +286,7 @@ function setupTileMatch() {
 function showNotice(title, detail, retry = false) {
   clearTimeout(pollTimer);
   stopped = true;
+  refreshBoard?.dispose?.();
   gamePicker.close();
   changeGameButton.hidden = true;
   roomElement.hidden = true;
@@ -342,8 +350,10 @@ function receiveRoom(incoming, requestedFrom = room) {
     setText(get("game-title"), game?.title ?? "Your game room");
     setText(get("game-kind"), game?.kind ?? "");
     setText(get("game-rules"), game?.rules ?? "");
+    refreshBoard?.dispose?.();
     board.replaceChildren();
-    refreshBoard = game?.setup();
+    board.dataset.game = room.game ?? "";
+    refreshBoard = game?.setup({ board, move: (move) => sendAction("move", { move }) });
     gamePanel.hidden = !game;
     resetButton.hidden = !game;
     changeGameButton.hidden = !game;
@@ -372,22 +382,29 @@ function bothReady() {
 function playerTurnStatus(game, state) {
   if (!connected) return ["Reconnecting…", "The board will catch up when the connection returns.", "pause", "·"];
   if (state.result === "draw") return ["It’s a draw", "Start a new round whenever you’re ready.", "finished", "✦"];
-  if (state.result === "lost") return ["Round complete", "The word was " + state.answer + ".", "finished", "✦"];
+  if (state.result === "lost") {
+    const copy = game.failure ?? ["Round complete", "The word was " + state.answer + "."];
+    return [...copy, "finished", "✦"];
+  }
   if (state.result === "won") {
     if (room.game === "tile-match") return ["Every pair matched!", "You cleared the board together.", "finished", "✦"];
     if (room.game === "word-guess") return ["You found the word!", "You got it together.", "finished", "✦"];
+    if (game.cooperative) {
+      return [...(game.success ?? ["You finished together!", "Start a new round whenever you’re ready."]), "finished", "✦"];
+    }
     const title = state.winner === room.player ? "You won this round!" : "The other player won this round";
-    return [title, "Start a new round whenever you’re ready.", "finished", game.glyphs[state.winner], state.winner];
+    return [title, "Start a new round whenever you’re ready.", "finished", game.glyphs?.[state.winner] ?? "✦", state.winner];
   }
   if (room.players < 2) return ["Waiting for the other player", "Send the invite link to start playing.", "pause", "·"];
   if (!bothReady()) return ["Waiting for the other player", "The game can continue when they reconnect.", "pause", "·"];
   if (state.mismatch) return ["Two different tiles", "Take a moment to remember where they are.", "pause", "·"];
+  if (game.freePlay) return ["Play together", game.controls, "active", "✦"];
   const currentPlayer = state.turn;
   const myTurn = currentPlayer === room.player;
   let detail = game.controls;
   if (room.game === "tile-match" && state.revealed.length === 1) detail = "Pick one more tile.";
   if (!myTurn) detail = "The other player is choosing a move.";
-  return [myTurn ? "Your turn" : "Their turn", detail, myTurn ? "active" : "waiting", game.glyphs[currentPlayer], currentPlayer];
+  return [myTurn ? "Your turn" : "Their turn", detail, myTurn ? "active" : "waiting", game.glyphs?.[currentPlayer] ?? String(currentPlayer + 1), currentPlayer];
 }
 
 function renderRoom(previousGame) {
@@ -402,13 +419,13 @@ function renderRoom(previousGame) {
     setText(get("status-title"), title);
     setText(get("status-detail"), detail);
     resetButton.disabled = !bothReady() || sending;
-    const canMove = bothReady() && !state.result && state.turn === room.player && !sending;
-    const lastMove = refreshBoard(state, canMove);
+    const canMove = bothReady() && !state.result && (game.freePlay || state.turn === room.player) && !sending;
+    const lastMove = refreshBoard(state, canMove, room) || "";
     latestIndicator.hidden = !lastMove;
     setText(lastMoveStatus, lastMove);
   } else {
     const help = bothReady()
-      ? "You’re both here. Either player can choose the first game."
+      ? "You’re both here. Either player can pick the first game."
       : "Choose a game now or wait for the other player to join.";
     setText(get("choose-help"), help);
   }
@@ -417,14 +434,13 @@ function renderRoom(previousGame) {
     const online = connected && room.online[index];
     const status = online ? "Connected" : (index >= room.players ? "Seat open" : "Reconnecting");
     const name = "Player " + (index + 1) + (index === room.player ? " (you)" : "");
-    const piece = game?.pieces ? game.pieces[index] + " · " : "";
-    const symbol = get("player-symbol-" + index);
-    symbol.dataset.player = index;
-    setText(symbol, game?.glyphs[index] ?? String(index + 1));
+    const piece = get("player-piece-" + index);
+    piece.hidden = !game?.pieces;
+    setText(piece, game?.pieces ? "Piece: " + game.pieces[index] : "");
     setText(get("player-name-" + index), name);
     const connection = get("player-connection-" + index);
     connection.dataset.online = online;
-    setText(connection, piece + status);
+    setText(connection, status);
   }
 
   changeGameButton.disabled = !connected || sending;
@@ -507,7 +523,7 @@ function renderPicker(previousGame) {
   }
   switchGameButton.disabled = !connected || sending || !selection.value || selection.value === currentGame;
   cancelSwitchButton.disabled = sending;
-  setText(get("game-picker-title"), currentGame ? "Change game" : "Choose a game");
+  setText(get("game-picker-title"), currentGame ? "Change game" : "Pick a game");
   setText(get("game-picker-help"), currentGame
     ? "Switching starts a fresh game for both players in this room. The invite link stays the same."
     : "The game you choose opens in this room for both players.");
@@ -528,6 +544,12 @@ async function join() {
     token = result.token;
     try { sessionStorage.setItem(storageKey, token); } catch {}
     receiveRoom(result.room);
+    try {
+      const pickerKey = "sbs-pick:" + roomId;
+      const shouldOpen = sessionStorage.getItem(pickerKey);
+      sessionStorage.removeItem(pickerKey);
+      if (shouldOpen && !room.game) openPicker(chooseGameButton);
+    } catch {}
     pollTimer = setTimeout(poll, 750);
   } catch (error) {
     if (!roomClosed(error, true)) {
@@ -539,8 +561,8 @@ async function join() {
 resetButton.addEventListener("click", () => sendAction("reset"));
 get("retry").addEventListener("click", () => window.location.reload());
 
-function openPicker(event) {
-  pickerOpener = event.currentTarget;
+function openPicker(opener) {
+  pickerOpener = opener;
   for (const { input } of gameOptions) input.checked = input.value === room.game;
   showActionError("", pickerError);
   renderPicker();
@@ -548,8 +570,8 @@ function openPicker(event) {
   (pickerForm.querySelector("input:checked") ?? gameOptions[0].input).focus();
 }
 
-chooseGameButton.addEventListener("click", openPicker);
-changeGameButton.addEventListener("click", openPicker);
+chooseGameButton.addEventListener("click", () => openPicker(chooseGameButton));
+changeGameButton.addEventListener("click", () => openPicker(changeGameButton));
 
 cancelSwitchButton.addEventListener("click", () => gamePicker.close());
 gamePicker.addEventListener("close", () => {
