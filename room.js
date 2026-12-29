@@ -36,13 +36,13 @@ const games = {
 };
 
 const symbols = {
-  sun: "☀",
+  sun: "☀︎",
   moon: "☾",
   star: "★",
   heart: "♥",
-  leaf: "☘",
+  leaf: "☘︎",
   flower: "✿",
-  cloud: "☁",
+  cloud: "☁︎",
   diamond: "◆",
 };
 
@@ -330,6 +330,7 @@ function renderRoom() {
   if (!room || stopped) return;
   const game = games[room.game];
   const state = room.state;
+  get("room-layout").dataset.inviting = room.players < 2;
   const [title, detail, tone, icon, player] = playerTurnStatus(game, state);
   get("game-status").dataset.tone = tone;
   get("turn-icon").dataset.player = player ?? "";

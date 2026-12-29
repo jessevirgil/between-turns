@@ -410,6 +410,8 @@ h1, h2, p { margin: 0; }
   .room-heading { display: grid; align-items: start; gap: 13px; margin-bottom: 16px; }
   .room-heading .action-button { justify-self: start; min-height: 42px; padding-block: 9px; }
   .room-side { grid-template-columns: 1fr; }
+  .room-layout[data-inviting="true"] .room-side { display: contents; }
+  .room-layout[data-inviting="true"] .invite-panel { order: -1; }
   .invite-panel { padding: 17px; }
   .invite-motif { float: right; margin: 0 0 7px 8px; transform: scale(.87); transform-origin: top right; }
   .word-keyboard { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
