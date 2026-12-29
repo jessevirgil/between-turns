@@ -48,7 +48,7 @@ function shuffledTiles() {
 }
 
 export function createGame(id, startingPlayer = 0, previousAnswer) {
-  const round = { turn: startingPlayer, result: null, winner: null };
+  const round = { turn: startingPlayer, result: null, winner: null, lastMove: null };
   switch (id) {
     case 'tic-tac-toe':
     case 'four-in-a-row': {
@@ -105,6 +105,7 @@ function playBoard(state, player, index, rules) {
     while (board[index + columns] === null) index += columns;
   }
   board[index] = player;
+  state.lastMove = { index };
   state.winning = winningLine(board, index, rules);
   if (state.winning.length) {
     state.result = 'won';
@@ -123,6 +124,7 @@ function playWord(state, player, guess) {
   if (state.guessed.includes(letter)) return false;
 
   state.guessed.push(letter);
+  state.lastMove = { letter };
   if (!state.answer.includes(letter)) state.misses += 1;
   if ([...state.answer].every((character) => state.guessed.includes(character))) {
     state.result = 'won';
@@ -141,6 +143,7 @@ function playTile(state, player, index) {
   }
 
   state.revealed.push(index);
+  state.lastMove = { index };
   if (state.revealed.length === 1) return true;
 
   state.attempts += 1;
@@ -181,8 +184,8 @@ export function playMove(id, state, player, move) {
 }
 
 export function gameView(id, state) {
-  const { turn, result, winner } = state;
-  const round = { turn, result, winner };
+  const { turn, result, winner, lastMove } = state;
+  const round = { turn, result, winner, lastMove: lastMove ? { ...lastMove } : null };
   switch (id) {
     case 'tic-tac-toe':
     case 'four-in-a-row':

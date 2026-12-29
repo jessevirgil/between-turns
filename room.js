@@ -65,6 +65,8 @@ const copyButton = get("copy-link");
 const copyLabel = get("copy-label");
 const copyFeedback = get("copy-feedback");
 const inviteLink = get("invite-link");
+const latestIndicator = get("latest-indicator");
+const lastMoveStatus = get("last-move-status");
 const roomId = /^\/room\/([a-f0-9]{24})\/?$/.exec(window.location.pathname)?.[1];
 const endpoint = "/api/rooms/" + roomId;
 const storageKey = "sbs-room:" + roomId;
@@ -116,17 +118,27 @@ function setupTicTacToe() {
   });
   board.append(container);
   return (state, canMove) => {
+    const lastIndex = state.lastMove?.index;
     cells.forEach(({ control, mark }, index) => {
       const value = state.board[index];
+      const winning = state.winning.includes(index);
+      const latest = index === lastIndex;
       control.dataset.mark = value ?? "";
-      control.dataset.winning = state.winning.includes(index);
+      control.dataset.winning = winning;
+      control.dataset.lastMove = latest;
       const row = Math.floor(index / 3) + 1;
       const col = index % 3 + 1;
       const piece = value === null ? "empty" : games["tic-tac-toe"].pieces[value];
-      control.setAttribute("aria-label", "Row " + row + ", column " + col + ", " + piece);
+      control.setAttribute("aria-label", "Row " + row + ", column " + col + ", " + piece
+        + (winning ? ", winning square" : "") + (latest ? ", last move" : ""));
       mark.className = value === null ? "mark" : "mark mark-" + (value === 0 ? "x" : "o");
       setControl(control, canMove && value === null);
     });
+    if (lastIndex !== undefined) {
+      const piece = games["tic-tac-toe"].pieces[state.board[lastIndex]];
+      return "Last move: " + piece + " at row " + (Math.floor(lastIndex / 3) + 1) + ", column " + (lastIndex % 3 + 1) + ".";
+    }
+    return "";
   };
 }
 
@@ -151,6 +163,7 @@ function setupFourInARow() {
   });
   board.append(container);
   return (state, canMove) => {
+    const lastIndex = state.lastMove?.index;
     columns.forEach(({ control, slots }, col) => {
       const stack = [];
       slots.forEach((slot, row) => {
@@ -158,12 +171,20 @@ function setupFourInARow() {
         const value = state.board[index];
         slot.dataset.mark = value ?? "";
         slot.dataset.winning = state.winning.includes(index);
+        slot.dataset.lastMove = index === lastIndex;
         if (value !== null) stack.unshift(games["four-in-a-row"].pieces[value].toLowerCase());
       });
       const contents = stack.length ? ", bottom to top: " + stack.join(", ") : ", empty";
-      control.setAttribute("aria-label", "Column " + (col + 1) + contents);
+      const latest = lastIndex !== undefined && lastIndex % 7 === col
+        ? ", last move in row " + (6 - Math.floor(lastIndex / 7)) + " from the bottom" : "";
+      control.setAttribute("aria-label", "Column " + (col + 1) + contents + latest);
       setControl(control, canMove && state.board[col] === null);
     });
+    if (lastIndex !== undefined) {
+      const piece = games["four-in-a-row"].pieces[state.board[lastIndex]].toLowerCase();
+      return "Last move: " + piece + " in column " + (lastIndex % 7 + 1) + ".";
+    }
+    return "";
   };
 }
 
@@ -191,6 +212,7 @@ function setupWordGuess() {
   board.append(container);
 
   return (state, canMove) => {
+    const lastLetter = state.lastMove?.letter;
     setText(clueText, state.clue);
     const displayed = state.letters.map((letter, index) => letter ?? state.answer?.[index] ?? "");
     const wordDescription = displayed.map((letter) => letter || "blank").join(", ");
@@ -207,11 +229,15 @@ function setupWordGuess() {
       const letter = control.textContent;
       const guessed = state.guessed.includes(letter);
       const hit = state.letters.includes(letter);
+      const latest = letter === lastLetter;
       control.dataset.guessed = guessed;
       control.dataset.hit = hit;
-      control.setAttribute("aria-label", letter + (guessed ? (hit ? ", correct guess" : ", missed guess") : ""));
+      control.dataset.lastMove = latest;
+      control.setAttribute("aria-label", letter + (guessed ? (hit ? ", correct guess" : ", missed guess") : "")
+        + (latest ? ", last guess" : ""));
       setControl(control, canMove && !guessed);
     });
+    return lastLetter ? "Last guess: " + lastLetter + (state.letters.includes(lastLetter) ? ", correct." : ", missed.") : "";
   };
 }
 
@@ -230,18 +256,23 @@ function setupTileMatch() {
   });
   board.append(container);
   return (state, canMove) => {
+    const lastIndex = state.lastMove?.index;
     tiles.forEach(({ control, symbol }, index) => {
       const value = state.tiles[index];
       const matched = state.matched.includes(index);
       const visible = matched || state.revealed.includes(index);
+      const latest = index === lastIndex;
       const position = "Tile " + (index + 1) + ", ";
       control.dataset.visible = visible;
       control.dataset.matched = matched;
       control.dataset.tile = value ?? "";
-      control.setAttribute("aria-label", position + (visible ? value + (matched ? ", matched" : "") : "face down"));
+      control.dataset.lastMove = latest;
+      control.setAttribute("aria-label", position + (visible ? value + (matched ? ", matched" : "") : "face down")
+        + (latest ? ", last move" : ""));
       setText(symbol, visible ? (symbols[value] || "") : "·");
       setControl(control, canMove && !visible && !state.mismatch);
     });
+    return lastIndex === undefined ? "" : "Last move: tile " + (lastIndex + 1) + ".";
   };
 }
 
@@ -318,6 +349,8 @@ function receiveRoom(incoming, requestedFrom = room) {
     changeGameButton.hidden = !game;
     choosePanel.hidden = Boolean(game);
     roomLayout.dataset.lobby = !game;
+    setText(get("invite-detail"), game ? "Share this room link with the other player."
+      : "Share this room link with the other player. It stays the same when you switch games.");
     if (!initial && game) {
       showActionError();
       setText(get("game-change-status"), "Now playing " + game.title + ".");
@@ -361,7 +394,6 @@ function renderRoom(previousGame) {
   if (!room || stopped) return;
   const game = games[room.game];
   const state = room.state;
-  roomLayout.dataset.inviting = room.players < 2;
   if (game) {
     const [title, detail, tone, icon, player] = playerTurnStatus(game, state);
     get("game-status").dataset.tone = tone;
@@ -371,7 +403,9 @@ function renderRoom(previousGame) {
     setText(get("status-detail"), detail);
     resetButton.disabled = !bothReady() || sending;
     const canMove = bothReady() && !state.result && state.turn === room.player && !sending;
-    refreshBoard(state, canMove);
+    const lastMove = refreshBoard(state, canMove);
+    latestIndicator.hidden = !lastMove;
+    setText(lastMoveStatus, lastMove);
   } else {
     const help = bothReady()
       ? "You’re both here. Either player can choose the first game."

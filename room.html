@@ -51,6 +51,8 @@
               <h2 id="status-title"></h2>
               <p id="status-detail"></p>
             </div>
+            <span class="latest-indicator" id="latest-indicator" aria-hidden="true" hidden>Last move</span>
+            <span class="sr-only" id="last-move-status"></span>
           </div>
           <div id="game-board" class="game-board"></div>
           <div id="action-error" class="action-error" role="status" hidden></div>
@@ -62,7 +64,7 @@
               <span class="invite-chip chip-one">✦</span><span class="invite-chip chip-two">✳︎</span>
             </div>
             <h2>Invite someone</h2>
-            <p>Share this room link with the other player. It stays the same when you switch games.</p>
+            <p id="invite-detail">Share this room link with the other player. It stays the same when you switch games.</p>
             <button class="action-button primary-button copy-button" id="copy-link" type="button">
               <span class="copy-icon" aria-hidden="true"></span><span id="copy-label">Copy invite link</span>
             </button>
