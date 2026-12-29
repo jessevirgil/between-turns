@@ -51,6 +51,12 @@ const notice = get("notice");
 const roomElement = get("room");
 const board = get("game-board");
 const resetButton = get("new-round");
+const changeGameButton = get("change-game");
+const gamePicker = get("game-picker");
+const pickerForm = get("game-picker-form");
+const cancelSwitchButton = get("close-game-picker");
+const switchGameButton = get("switch-game");
+const pickerError = get("picker-error");
 const copyButton = get("copy-link");
 const copyLabel = get("copy-label");
 const copyFeedback = get("copy-feedback");
@@ -98,7 +104,7 @@ function setupTicTacToe() {
     mark.setAttribute("aria-hidden", "true");
     control.append(mark);
     control.addEventListener("click", () => {
-      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { index });
+      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { move: { index } });
     });
     container.append(control);
     return { control, mark };
@@ -133,7 +139,7 @@ function setupFourInARow() {
       return slot;
     });
     control.addEventListener("click", () => {
-      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { index });
+      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { move: { index } });
     });
     container.append(control);
     return { control, slots };
@@ -171,7 +177,7 @@ function setupWordGuess() {
     const control = actionControl("word-key");
     control.textContent = letter;
     control.addEventListener("click", () => {
-      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { letter });
+      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { move: { letter } });
     });
     keyboard.append(control);
     return control;
@@ -212,7 +218,7 @@ function setupTileMatch() {
     symbol.setAttribute("aria-hidden", "true");
     control.append(symbol);
     control.addEventListener("click", () => {
-      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { index });
+      if (control.getAttribute("aria-disabled") === "false") sendAction("move", { move: { index } });
     });
     container.append(control);
     return { control, symbol };
@@ -237,6 +243,8 @@ function setupTileMatch() {
 function showNotice(title, detail, retry = false) {
   clearTimeout(pollTimer);
   stopped = true;
+  gamePicker.close();
+  changeGameButton.hidden = true;
   roomElement.hidden = true;
   setText(get("notice-title"), title);
   setText(get("notice-detail"), detail);
@@ -282,23 +290,36 @@ function roomClosed(error, joining = false) {
   return false;
 }
 
-function receiveRoom(incoming) {
-  if (!incoming || (room && incoming.version < room.version)) return;
-  const initial = !room;
+function receiveRoom(incoming, requestedFrom = room) {
+  if (stopped || !incoming) return;
+  if (room && (incoming.version < room.version || (incoming.version === room.version && requestedFrom !== room))) return;
+  const previousGame = room?.game;
   room = incoming;
   connected = true;
-  if (initial) {
+
+  const changedGame = previousGame !== room.game;
+  const focusWasOnBoard = changedGame && board.contains(document.activeElement);
+  if (changedGame) {
     const game = games[room.game];
     document.title = game.title + " · Side by Side";
     setText(get("game-title"), game.title);
     setText(get("game-kind"), game.kind);
     setText(get("game-rules"), game.rules);
-    inviteLink.value = window.location.origin + "/room/" + room.id;
+    board.replaceChildren();
     refreshBoard = game.setup();
+    if (previousGame) {
+      showActionError();
+      setText(get("game-change-status"), "Now playing " + game.title + ".");
+    }
+  }
+  if (!previousGame) {
+    inviteLink.value = window.location.origin + "/room/" + room.id;
     notice.hidden = true;
     roomElement.hidden = false;
+    changeGameButton.hidden = false;
   }
-  renderRoom();
+  renderRoom(changedGame ? previousGame : undefined);
+  if (focusWasOnBoard) get("game-title").focus({ preventScroll: true });
 }
 
 function bothReady() {
@@ -326,7 +347,7 @@ function playerTurnStatus(game, state) {
   return [myTurn ? "Your turn" : "Their turn", detail, myTurn ? "active" : "waiting", game.glyphs[currentPlayer], currentPlayer];
 }
 
-function renderRoom() {
+function renderRoom(previousGame) {
   if (!room || stopped) return;
   const game = games[room.game];
   const state = room.state;
@@ -353,17 +374,20 @@ function renderRoom() {
   }
 
   resetButton.disabled = !bothReady() || sending;
+  changeGameButton.disabled = !connected || sending;
   const canMove = bothReady() && !state.result && state.turn === room.player && !sending;
   refreshBoard(state, canMove);
+  if (gamePicker.open) renderPicker(previousGame);
 }
 
 async function poll() {
   if (stopped) return;
+  const requestedFrom = room;
   try {
     const result = await request();
-    receiveRoom(result.room);
+    receiveRoom(result.room, requestedFrom);
   } catch (error) {
-    if (roomClosed(error)) return;
+    if (room !== requestedFrom || stopped || roomClosed(error)) return;
     connected = false;
     renderRoom();
   } finally {
@@ -371,32 +395,67 @@ async function poll() {
   }
 }
 
-function showActionError(detail = "") {
-  const error = get("action-error");
+function showActionError(detail = "", error = get("action-error")) {
   setText(error, detail);
   error.hidden = !detail;
 }
 
-async function sendAction(action, move) {
-  if (!room || stopped || !bothReady() || sending) return;
-  const version = room.version;
+async function sendAction(action, payload = {}) {
+  const switching = action === "switch";
+  if (!room || stopped || sending || !(switching ? connected : bothReady())) return;
+  const requestedFrom = room;
+  const errorTarget = switching ? pickerError : undefined;
+  let switched = false;
   sending = true;
-  showActionError();
+  showActionError("", errorTarget);
   renderRoom();
   try {
-    const data = { token, version };
-    if (move) data.move = move;
+    const data = { ...payload, token, version: requestedFrom.version };
     const result = await request("/" + action, data);
-    receiveRoom(result.room);
+    receiveRoom(result.room, requestedFrom);
+    switched = switching;
   } catch (error) {
-    if (!roomClosed(error)) {
-      const detail = error.status === 409 ? "The board changed. Wait a moment and try again." : error.message;
-      showActionError(detail);
+    if (!stopped && !roomClosed(error)) {
+      const conflict = switching ? "The room changed. Check the current game and try again." : "The board changed. Wait a moment and try again.";
+      const detail = error.status === 409 ? conflict : error.message;
+      showActionError(detail, errorTarget);
     }
   } finally {
     sending = false;
     renderRoom();
+    if (switched) {
+      gamePicker.close();
+      changeGameButton.focus();
+    }
   }
+}
+
+const gameOptions = Object.entries(games).map(([id, game]) => {
+  const option = fragmentElement("label", "game-option");
+  const input = document.createElement("input");
+  input.type = "radio";
+  input.name = "game";
+  input.value = id;
+  const current = fragmentElement("span", "game-current", "Current");
+  current.id = "current-" + id;
+  current.hidden = true;
+  current.setAttribute("aria-hidden", "true");
+  option.append(input, fragmentElement("span", "", game.title), current);
+  get("game-options").append(option);
+  return { input, current };
+});
+
+function renderPicker(previousGame) {
+  const selection = pickerForm.elements.game;
+  if (previousGame && selection.value === previousGame) selection.value = room.game;
+  for (const { input, current } of gameOptions) {
+    current.hidden = input.value !== room.game;
+    if (current.hidden) input.removeAttribute("aria-describedby");
+    else input.setAttribute("aria-describedby", current.id);
+  }
+  switchGameButton.disabled = !connected || sending || selection.value === room.game;
+  cancelSwitchButton.disabled = sending;
+  setText(switchGameButton, sending ? "Switching…" : "Switch game");
 }
 
 async function join() {
@@ -422,6 +481,27 @@ async function join() {
 resetButton.addEventListener("click", () => sendAction("reset"));
 get("retry").addEventListener("click", () => window.location.reload());
 
+changeGameButton.addEventListener("click", () => {
+  pickerForm.elements.game.value = room.game;
+  showActionError("", pickerError);
+  renderPicker();
+  gamePicker.showModal();
+  pickerForm.querySelector("input:checked")?.focus();
+});
+
+cancelSwitchButton.addEventListener("click", () => gamePicker.close());
+gamePicker.addEventListener("cancel", (event) => {
+  if (sending) event.preventDefault();
+});
+pickerForm.addEventListener("change", () => {
+  showActionError("", pickerError);
+  renderPicker();
+});
+pickerForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!switchGameButton.disabled) sendAction("switch", { game: pickerForm.elements.game.value });
+});
+
 copyButton.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(inviteLink.value);
@@ -441,6 +521,7 @@ copyButton.addEventListener("click", async () => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (gamePicker.open) return;
   const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
   if (typing || event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.defaultPrevented) return;
   if (room?.game !== "word-guess" || !/^[a-z]$/i.test(event.key)) return;

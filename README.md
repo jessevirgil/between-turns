@@ -1,6 +1,6 @@
 # Side by Side
 
-A browser game room for two people. Choose a game, copy the room invite, and open the link in another browser or device to take the second seat. Seats are remembered when a player reloads their tab.
+A browser game room for two people. Choose a game, copy the room invite, and open the link in another browser or device to take the second seat. Either player can use **Change game** to start a different game in the same room. Seats are remembered when a player reloads their tab.
 
 ## Run locally
 

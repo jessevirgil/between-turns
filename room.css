@@ -68,16 +68,6 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 .brand-mark i:first-child { top: 2px; left: 0; background: var(--sage); }
 .brand-mark i:last-child { bottom: 2px; right: 0; background: var(--sun); }
 
-.back-link {
-  font-size: .92rem;
-  font-weight: 700;
-  text-decoration: none;
-  border-radius: 8px;
-  padding: 8px 2px;
-}
-
-.back-link:hover { text-decoration: underline; text-underline-offset: .25em; }
-
 .room-shell { padding: clamp(35px, 6vw, 72px) 0 clamp(40px, 7vw, 88px); }
 
 .room-heading {
@@ -123,10 +113,47 @@ h1, h2, p { margin: 0; }
 }
 
 .primary-button { color: #fffdf7; background: var(--action); }
-.primary-button:hover { background: #1a4031; }
+.primary-button:not(:disabled):hover { background: #1a4031; }
+.primary-button:disabled { color: #647463; background: #e5eadf; border-color: #d7ded2; }
 .quiet-button { color: var(--ink); border-color: #c8cebf; background: transparent; white-space: nowrap; }
 .quiet-button:not(:disabled):hover { border-color: #9aa898; background: #edf0e6; }
 .quiet-button:disabled { color: #69766d; border-color: #dce0d3; }
+
+.game-picker {
+  width: min(455px, calc(100% - 28px));
+  max-height: calc(100% - 28px);
+  padding: clamp(17px, 5.5vw, 28px);
+  color: var(--ink);
+  background: var(--porcelain);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 12px 50px #132c2536;
+}
+
+.game-picker::backdrop { background: #22392f8f; }
+.game-picker h2 { font: 650 clamp(1.7rem, 5.5vw, 2.15rem)/1.1 var(--display); letter-spacing: -.045em; }
+.game-picker h2 + p { margin-top: 7px; color: var(--muted); font-size: .9rem; }
+.game-options { display: grid; gap: 6px; min-width: 0; margin: 17px 0 15px; padding: 0; border: 0; }
+
+.game-option {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+  padding: 7px 10px;
+  background: #f6f6ec;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: .91rem;
+  font-weight: 680;
+}
+
+.game-option:has(input:checked) { border-color: #789278; background: #e9f0e2; }
+.game-option input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--action); }
+.game-current { margin-left: auto; color: var(--muted); font-size: .78rem; font-weight: 650; }
+.picker-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.picker-error { margin: 0 0 12px; color: #863a2d; font-size: .875rem; }
 
 .room-layout {
   display: grid;

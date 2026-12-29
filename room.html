@@ -17,7 +17,7 @@
       <a class="wordmark" href="/" aria-label="Side by Side home">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>side by side<span class="wordmark-period">.</span>
       </a>
-      <a class="back-link" href="/#games">All games</a>
+      <button class="action-button quiet-button" id="change-game" type="button" aria-haspopup="dialog" hidden>Change game</button>
     </div>
   </header>
 
@@ -34,13 +34,14 @@
       <div class="room-heading">
         <div>
           <div class="game-kind" id="game-kind"></div>
-          <h1 id="game-title"></h1>
+          <h1 id="game-title" tabindex="-1"></h1>
           <p id="game-rules" class="game-rules"></p>
         </div>
         <button class="action-button quiet-button" type="button" id="new-round" disabled>
           New round
         </button>
       </div>
+      <p class="sr-only" id="game-change-status" role="status"></p>
 
       <div class="room-layout" id="room-layout">
         <section class="game-panel" aria-label="Game board">
@@ -61,7 +62,7 @@
               <span class="invite-chip chip-one">✦</span><span class="invite-chip chip-two">✳︎</span>
             </div>
             <h2>Invite someone</h2>
-            <p>Send this link to the other player. It opens right here in their browser.</p>
+            <p>Share this room link with the other player. It stays the same when you switch games.</p>
             <button class="action-button primary-button copy-button" id="copy-link" type="button">
               <span class="copy-icon" aria-hidden="true"></span><span id="copy-label">Copy invite link</span>
             </button>
@@ -95,5 +96,20 @@
       </div>
     </div>
   </main>
+
+  <dialog class="game-picker" id="game-picker" aria-labelledby="game-picker-title" aria-describedby="game-picker-help">
+    <form id="game-picker-form">
+      <h2 id="game-picker-title">Change game</h2>
+      <p id="game-picker-help">Switching starts a fresh game for both players in this room. The invite link stays the same.</p>
+      <fieldset class="game-options" id="game-options">
+        <legend class="sr-only">Choose a game</legend>
+      </fieldset>
+      <p class="picker-error" id="picker-error" role="status" hidden></p>
+      <div class="picker-actions">
+        <button class="action-button quiet-button" type="button" id="close-game-picker">Cancel</button>
+        <button class="action-button primary-button" type="submit" id="switch-game" disabled>Switch game</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

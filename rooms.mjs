@@ -13,7 +13,7 @@ const HEADERS = {
   'X-Robots-Tag': 'noindex, nofollow',
 };
 
-const API_PATH = /^\/api\/rooms\/([a-f0-9]{24})(?:\/(join|move|reset))?$/;
+const API_PATH = /^\/api\/rooms\/([a-f0-9]{24})(?:\/(join|move|reset|switch))?$/;
 const ROOM_PAGE = /^\/room\/[a-f0-9]{24}\/?$/;
 
 class RequestError extends Error {
@@ -115,6 +115,14 @@ async function createRoom(db, game, now) {
   throw new RequestError(503, 'A room could not be created. Please try again.');
 }
 
+function startNextRound(room, game) {
+  const previousAnswer = game === room.game ? room.state.answer : undefined;
+  room.game = game;
+  room.firstTurn = 1 - room.firstTurn;
+  room.state = createGame(game, room.firstTurn, previousAnswer);
+  room.hideAt = null;
+}
+
 function useRoom(room, action, body, now) {
   const { token } = body;
   let player = room.seats.findIndex((seat) => seat && seat.token === token);
@@ -129,6 +137,17 @@ function useRoom(room, action, body, now) {
   }
 
   if (player < 0) throw new RequestError(403, 'Open the invite link to join this room.');
+
+  if (action === 'switch') {
+    const { game, version } = body;
+    if (!GAME_IDS.includes(game)) throw new RequestError(400, 'Choose a game from the game list.');
+    if (version !== room.version) throw conflict();
+    if (game !== room.game) {
+      startNextRound(room, game);
+      room.version += 1;
+      changed = true;
+    }
+  }
 
   if (room.hideAt !== null && room.hideAt <= now) {
     hideMismatch(room.state);
@@ -155,9 +174,7 @@ function useRoom(room, action, body, now) {
       }
       if (room.state.mismatch) room.hideAt = now + REVEAL_DURATION;
     } else {
-      room.firstTurn = 1 - room.firstTurn;
-      room.state = createGame(room.game, room.firstTurn, room.state.answer);
-      room.hideAt = null;
+      startNextRound(room, room.game);
     }
     room.version += 1;
     changed = true;
