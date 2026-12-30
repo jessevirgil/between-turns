@@ -1,8 +1,13 @@
 import { gameRules as wordGames } from './extra-word-rules.mjs';
 import { gameRules as boardGames } from './extra-board-rules.mjs';
 import { gameRules as creativeGames } from './extra-creative-rules.mjs';
+import { gameRules as classicGames } from './extra-classic-rules.mjs';
+import { gameRules as conversationGames } from './extra-conversation-rules.mjs';
+import { gameRules as sessionGames } from './extra-session-rules.mjs';
 
-const additionalGames = { ...wordGames, ...boardGames, ...creativeGames };
+const additionalGames = {
+  ...wordGames, ...boardGames, ...creativeGames, ...classicGames, ...conversationGames, ...sessionGames,
+};
 export const GAME_IDS = Object.freeze([
   'tic-tac-toe', 'four-in-a-row', 'word-guess', 'tile-match', ...Object.keys(additionalGames),
 ]);
@@ -172,6 +177,10 @@ export function hideMismatch(state) {
   state.mismatch = false;
   state.revealed = [];
   return true;
+}
+
+export function isFreePlay(id) {
+  return Object.hasOwn(additionalGames, id) && additionalGames[id].freePlay === true;
 }
 
 export function playMove(id, state, player, move) {

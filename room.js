@@ -1,6 +1,10 @@
 import { gameClients as wordGames } from "./extra-word-client.js";
 import { gameClients as boardGames } from "./extra-board-client.js";
 import { gameClients as creativeGames } from "./extra-creative-client.js";
+import { gameClients as classicGames } from "./extra-classic-client.js";
+import { gameClients as conversationGames } from "./extra-conversation-client.js";
+import { gameClients as sessionGames } from "./extra-session-client.js";
+import { setupPrompts } from "./room-prompts.js";
 
 const games = {
   "tic-tac-toe": {
@@ -40,6 +44,9 @@ const games = {
   ...wordGames,
   ...boardGames,
   ...creativeGames,
+  ...classicGames,
+  ...conversationGames,
+  ...sessionGames,
 };
 
 const symbols = {
@@ -68,12 +75,15 @@ const pickerForm = get("game-picker-form");
 const cancelSwitchButton = get("close-game-picker");
 const switchGameButton = get("switch-game");
 const pickerError = get("picker-error");
+const gameSearch = get("game-search");
+const gameSearchEmpty = get("game-search-empty");
 const copyButton = get("copy-link");
 const copyLabel = get("copy-label");
 const copyFeedback = get("copy-feedback");
 const inviteLink = get("invite-link");
 const latestIndicator = get("latest-indicator");
 const lastMoveStatus = get("last-move-status");
+const prompts = setupPrompts((payload) => sendAction("prompt", payload));
 const roomId = /^\/room\/([a-f0-9]{24})\/?$/.exec(window.location.pathname)?.[1];
 const endpoint = "/api/rooms/" + roomId;
 const storageKey = "sbs-room:" + roomId;
@@ -288,6 +298,7 @@ function showNotice(title, detail, retry = false) {
   stopped = true;
   refreshBoard?.dispose?.();
   gamePicker.close();
+  prompts.close();
   changeGameButton.hidden = true;
   roomElement.hidden = true;
   setText(get("notice-title"), title);
@@ -445,6 +456,7 @@ function renderRoom(previousGame) {
 
   changeGameButton.disabled = !connected || sending;
   chooseGameButton.disabled = !connected || sending;
+  prompts.render(room.prompts, connected && !sending);
   if (gamePicker.open) renderPicker(previousGame);
 }
 
@@ -470,9 +482,10 @@ function showActionError(detail = "", error = get("action-error")) {
 
 async function sendAction(action, payload = {}) {
   const switching = action === "switch";
-  if (!room || stopped || sending || !(switching ? connected : room.game && bothReady())) return;
+  const prompting = action === "prompt";
+  if (!room || stopped || sending || !(switching || prompting ? connected : room.game && bothReady())) return false;
   const requestedFrom = room;
-  const errorTarget = switching ? pickerError : undefined;
+  const errorTarget = switching ? pickerError : prompting ? prompts.errorTarget() : undefined;
   let switched = false;
   sending = true;
   showActionError("", errorTarget);
@@ -482,12 +495,16 @@ async function sendAction(action, payload = {}) {
     const result = await request("/" + action, data);
     receiveRoom(result.room, requestedFrom);
     switched = switching;
+    return true;
   } catch (error) {
     if (!stopped && !roomClosed(error)) {
-      const conflict = switching ? "The room changed. Check the current game and try again." : "The board changed. Wait a moment and try again.";
+      const conflict = switching || prompting
+        ? "The room changed. Try again when it updates."
+        : "The board changed. Wait a moment and try again.";
       const detail = error.status === 409 ? conflict : error.message;
       showActionError(detail, errorTarget);
     }
+    return false;
   } finally {
     sending = false;
     renderRoom();
@@ -509,8 +526,19 @@ const gameOptions = Object.entries(games).map(([id, game]) => {
   current.setAttribute("aria-hidden", "true");
   option.append(input, fragmentElement("span", "", game.title), current);
   get("game-options").append(option);
-  return { input, current };
+  return { option, input, current, searchText: (game.title + " " + game.kind).toLowerCase() };
 });
+
+function filterGames() {
+  const query = gameSearch.value.trim().toLowerCase();
+  let visible = 0;
+  for (const { option, input, searchText } of gameOptions) {
+    option.hidden = !searchText.includes(query);
+    if (option.hidden && input.checked) input.checked = false;
+    if (!option.hidden) visible += 1;
+  }
+  gameSearchEmpty.hidden = Boolean(visible);
+}
 
 function renderPicker(previousGame) {
   const selection = pickerForm.elements.game;
@@ -563,6 +591,8 @@ get("retry").addEventListener("click", () => window.location.reload());
 
 function openPicker(opener) {
   pickerOpener = opener;
+  gameSearch.value = "";
+  filterGames();
   for (const { input } of gameOptions) input.checked = input.value === room.game;
   showActionError("", pickerError);
   renderPicker();
@@ -586,8 +616,19 @@ pickerForm.addEventListener("change", () => {
   showActionError("", pickerError);
   renderPicker();
 });
+gameSearch.addEventListener("input", () => {
+  filterGames();
+  renderPicker();
+});
+gameSearch.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !sending) {
+    event.preventDefault();
+    gamePicker.close();
+  }
+});
 pickerForm.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (event.submitter !== switchGameButton) return;
   if (!switchGameButton.disabled) sendAction("switch", { game: pickerForm.elements.game.value });
 });
 
@@ -610,7 +651,7 @@ copyButton.addEventListener("click", async () => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (gamePicker.open) return;
+  if (document.querySelector("dialog[open]")) return;
   const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
   if (typing || event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.defaultPrevented) return;
   if (room?.game !== "word-guess" || !/^[a-z]$/i.test(event.key)) return;

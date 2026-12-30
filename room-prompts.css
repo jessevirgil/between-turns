@@ -1,0 +1,56 @@
+.room-actions, .prompt-card-actions, .prompt-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.room-actions { justify-content: flex-end; }
+.room-actions button { white-space: nowrap; }
+#open-prompts[data-enabled="true"] { border-color: #98ae8f; background: #e8f0e2; }
+
+.prompt-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 22px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid #c3cfba;
+  border-radius: 12px;
+  background: #edf2e5;
+}
+.prompt-card h2 { color: var(--muted); font-size: .81rem; font-weight: 750; }
+#prompt-question { font-size: 1rem; font-weight: 630; overflow-wrap: anywhere; }
+.prompt-card-actions { flex: 0 0 auto; }
+.prompt-card-actions button { min-height: 38px; padding: 7px 11px; }
+#prompt-card-error { margin: 4px 0 0; }
+
+.prompt-settings { width: min(490px, calc(100% - 28px)); }
+.prompt-settings label { display: block; margin: 13px 0 4px; font-size: .875rem; font-weight: 750; }
+.prompt-settings select, .prompt-settings textarea, #game-search {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid #aebbab;
+  border-radius: 7px;
+  color: var(--ink);
+  background: #fbfaf5;
+  font: inherit;
+}
+.prompt-settings textarea { resize: vertical; }
+.prompt-field-note { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
+.prompt-settings-actions { justify-content: space-between; margin-top: 16px; }
+.prompt-settings-actions .picker-actions { margin-left: auto; }
+#prompt-settings-error { margin: 10px 0 0; }
+
+#game-search { margin-top: 12px; }
+#game-search-empty { margin: 0 0 13px; color: var(--muted); font-size: .9rem; }
+
+@media (max-width: 590px) {
+  .prompt-card { flex-wrap: wrap; }
+}
+
+@media (max-width: 465px) {
+  .room-actions { justify-content: flex-start; }
+  .prompt-card { padding: 10px 12px; }
+}

@@ -9,9 +9,13 @@
   <title>Game room · Side by Side</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/room.css">
+  <link rel="stylesheet" href="/room-prompts.css">
   <link rel="stylesheet" href="/extra-word.css">
   <link rel="stylesheet" href="/extra-board.css">
   <link rel="stylesheet" href="/extra-creative.css">
+  <link rel="stylesheet" href="/extra-classic.css">
+  <link rel="stylesheet" href="/extra-conversation.css">
+  <link rel="stylesheet" href="/extra-session.css">
   <script type="module" src="/room.js"></script>
 </head>
 <body>
@@ -40,11 +44,23 @@
           <h1 id="game-title" tabindex="-1"></h1>
           <p id="game-rules" class="game-rules"></p>
         </div>
-        <button class="action-button quiet-button" type="button" id="new-round" hidden disabled>
-          New round
-        </button>
+        <div class="room-actions">
+          <button class="action-button quiet-button" type="button" id="open-prompts" aria-haspopup="dialog">Prompts</button>
+          <button class="action-button quiet-button" type="button" id="new-round" hidden disabled>New round</button>
+        </div>
       </div>
       <p class="sr-only" id="game-change-status" role="status"></p>
+      <section class="prompt-card" id="prompt-card" aria-labelledby="prompt-card-title" hidden>
+        <div>
+          <h2 id="prompt-card-title">Conversation prompt</h2>
+          <p id="prompt-question" role="status"></p>
+          <p class="picker-error" id="prompt-card-error" role="status" hidden></p>
+        </div>
+        <div class="prompt-card-actions">
+          <button class="action-button quiet-button" type="button" id="prompt-next">Next prompt</button>
+          <button class="action-button quiet-button" type="button" id="prompt-skip">Skip</button>
+        </div>
+      </section>
 
       <div class="room-layout" id="room-layout">
         <section class="game-panel" id="game-panel" aria-label="Game board" hidden>
@@ -114,13 +130,52 @@
     <form id="game-picker-form">
       <h2 id="game-picker-title">Change game</h2>
       <p id="game-picker-help">Switching starts a fresh game for both players in this room. The invite link stays the same.</p>
+      <label class="sr-only" for="game-search">Find a game</label>
+      <input id="game-search" type="search" placeholder="Find a game" autocomplete="off">
       <fieldset class="game-options" id="game-options">
         <legend class="sr-only">Available games</legend>
       </fieldset>
+      <p id="game-search-empty" role="status" hidden>No games match that search.</p>
       <p class="picker-error" id="picker-error" role="status" hidden></p>
       <div class="picker-actions">
         <button class="action-button quiet-button" type="button" id="close-game-picker">Cancel</button>
         <button class="action-button primary-button" type="submit" id="switch-game" disabled>Switch game</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="game-picker prompt-settings" id="prompt-settings" aria-labelledby="prompt-settings-title" aria-describedby="prompt-settings-help">
+    <form id="prompt-form">
+      <h2 id="prompt-settings-title">Conversation prompts</h2>
+      <p id="prompt-settings-help">Questions appear for both players. Answer out loud, or skip any question.</p>
+      <label for="prompt-deck">Deck</label>
+      <select id="prompt-deck">
+        <option value="off">Off</option>
+        <option value="check-in">Check-in</option>
+        <option value="feelings">Feelings</option>
+        <option value="coping-skills">Coping skills</option>
+        <option value="getting-to-know-you">Getting to know you</option>
+        <option value="custom">Custom prompts</option>
+      </select>
+      <label for="prompt-frequency">When to show a question</label>
+      <select id="prompt-frequency" aria-describedby="prompt-frequency-help">
+        <option value="three-turns">Every 3 turns</option>
+        <option value="turn">Every turn</option>
+        <option value="highlight">Captures and matches</option>
+      </select>
+      <p id="prompt-frequency-help" class="prompt-field-note">The capture and match setting only applies in games with those moves.</p>
+      <div id="custom-prompt-field" hidden>
+        <label for="custom-prompts">Your questions</label>
+        <textarea id="custom-prompts" rows="4" maxlength="1932" aria-describedby="custom-prompt-help"></textarea>
+        <p id="custom-prompt-help" class="prompt-field-note">One question per line, up to 12. Keep each under 160 characters.</p>
+      </div>
+      <p class="picker-error" id="prompt-settings-error" role="status" hidden></p>
+      <div class="prompt-settings-actions">
+        <button class="action-button quiet-button" id="prompt-draw" type="button" hidden>Show a prompt</button>
+        <div class="picker-actions">
+          <button class="action-button quiet-button" id="close-prompts" type="button">Cancel</button>
+          <button class="action-button primary-button" id="save-prompts" type="submit">Save prompts</button>
+        </div>
       </div>
     </form>
   </dialog>

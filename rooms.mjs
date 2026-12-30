@@ -1,10 +1,11 @@
-import { GAME_IDS, createGame, gameView, hideMismatch, playMove } from './rules.mjs';
+import { GAME_IDS, createGame, gameView, hideMismatch, isFreePlay, playMove } from './rules.mjs';
+import { configurePrompts, promptView, trackPromptTurn } from './prompts.mjs';
 
 const ROOM_IDLE_LIMIT = 2 * 60 * 60 * 1000;
 const ONLINE_LIMIT = 30_000;
 const PING_INTERVAL = 8_000;
 const REVEAL_DURATION = 1_700;
-const MAX_BODY_SIZE = 2048;
+const MAX_BODY_SIZE = 16 * 1024;
 
 const HEADERS = {
   'Cache-Control': 'no-store',
@@ -13,7 +14,7 @@ const HEADERS = {
   'X-Robots-Tag': 'noindex, nofollow',
 };
 
-const API_PATH = /^\/api\/rooms\/([a-f0-9]{24})(?:\/(join|move|reset|switch))?$/;
+const API_PATH = /^\/api\/rooms\/([a-f0-9]{24})(?:\/(join|move|reset|switch|prompt))?$/;
 const ROOM_PAGE = /^\/room\/[a-f0-9]{24}\/?$/;
 
 class RequestError extends Error {
@@ -49,6 +50,7 @@ function playerView(room, player, now) {
     online: onlinePlayers(room, now),
     version: room.version,
     state: room.game === null ? null : gameView(room.game, room.state, player),
+    prompts: promptView(room.prompts),
   };
 }
 
@@ -123,6 +125,23 @@ function startNextRound(room, game) {
   room.hideAt = null;
 }
 
+function playRoomMove(room, player, move) {
+  const { game, state } = room;
+  const { turn, result, attempts, lastMove } = state;
+  const matched = game === 'tile-match' ? state.matched.length : 0;
+  if (!playMove(game, state, player, move)) return false;
+
+  const latest = state.lastMove !== lastMove ? state.lastMove : null;
+  const tileRound = game === 'tile-match' && attempts !== state.attempts;
+  const highlighted = latest?.event === 'capture' || latest?.event === 'match'
+    || (tileRound && state.matched.length > matched);
+  const turnEnded = latest?.prompt !== false && (
+    turn !== state.turn || result !== state.result || tileRound || latest?.turnEnded === true || (latest && isFreePlay(game))
+  );
+  trackPromptTurn(room.prompts, { turnEnded, highlighted });
+  return true;
+}
+
 function useRoom(room, action, body, now) {
   const { token } = body;
   let player = room.seats.findIndex((seat) => seat && seat.token === token);
@@ -137,6 +156,14 @@ function useRoom(room, action, body, now) {
   }
 
   if (player < 0) throw new RequestError(403, 'Open the invite link to join this room.');
+
+  if (action === 'prompt') {
+    if (body.version !== room.version) throw conflict();
+    const error = configurePrompts(room, body);
+    if (error) throw new RequestError(400, error);
+    room.version += 1;
+    changed = true;
+  }
 
   if (action === 'switch') {
     const { game, version } = body;
@@ -170,7 +197,7 @@ function useRoom(room, action, body, now) {
     if (body.version !== room.version) throw conflict();
 
     if (action === 'move') {
-      if (!playMove(room.game, room.state, player, body.move)) {
+      if (!playRoomMove(room, player, body.move)) {
         throw new RequestError(409, 'That move is not available. Try another move.');
       }
       if (room.state.mismatch) room.hideAt = now + REVEAL_DURATION;
