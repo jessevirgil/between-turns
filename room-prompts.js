@@ -9,7 +9,7 @@ const PROMPT_TIMING = {
   turn: 'A question appears after every turn.',
   highlight: 'A question appears after a capture or match in games that have them.',
 };
-const DECK_EXPORT_FILENAME = 'side-by-side-prompt-decks.json';
+const DECK_EXPORT_FILENAME = 'between-turns-prompt-decks.json';
 
 function createDeckId() {
   return globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);

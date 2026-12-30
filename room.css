@@ -587,6 +587,7 @@ h1, h2, p { margin: 0; }
 }
 
 @media (max-width: 350px) {
+  .wordmark { font-size: clamp(1.125rem, 5.75vw, 1.25rem); }
   .room-shell:has(.room-layout[data-lobby="true"]) { padding-top: 18px; }
   .room-shell:has(.room-layout[data-lobby="true"]) .room-heading { margin-bottom: 12px; }
   .room-layout[data-lobby="true"] { gap: 10px; }

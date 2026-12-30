@@ -60,5 +60,5 @@ createServer(async (incoming, outgoing) => {
     outgoing.end();
   }
 }).listen(port, host, () => {
-  console.log('Side by Side is listening at http://' + host + ':' + port);
+  console.log('Between Turns is listening at http://' + host + ':' + port);
 });

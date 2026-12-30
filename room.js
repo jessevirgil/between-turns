@@ -357,7 +357,7 @@ function receiveRoom(incoming, requestedFrom = room) {
   const focusNeedsRestoring = changedGame && (board.contains(document.activeElement) || choosePanel.contains(document.activeElement));
   if (changedGame) {
     const game = games[room.game];
-    document.title = (game?.title ?? "Game room") + " · Side by Side";
+    document.title = (game?.title ?? "Game room") + " · Between Turns";
     setText(get("game-title"), game?.title ?? "Your game room");
     setText(get("game-kind"), game?.kind ?? "");
     setText(get("game-rules"), game?.rules ?? "");

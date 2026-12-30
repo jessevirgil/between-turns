@@ -1,4 +1,4 @@
-# Side by Side
+# Between Turns
 
 A browser game room for two people. Use **Create a room** to share the invite first, or **Pick a game** to open the game picker. Either player can pick a game in the room or use **Change game** to start a different one. Seats are remembered when a player reloads their tab.
 

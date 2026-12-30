@@ -50,7 +50,7 @@ function readFile(text) {
   }
 
   if (!hasFields(file, ['format', 'version', 'decks']) || file.format !== FORMAT || file.version !== VERSION) {
-    throw new Error('This isn’t a supported Side by Side deck file.');
+    throw new Error('This isn’t a supported Between Turns deck file.');
   }
   if (!Array.isArray(file.decks)) throw new Error('This deck file has an invalid deck list.');
   if (!file.decks.length) throw new Error('This file contains no decks.');

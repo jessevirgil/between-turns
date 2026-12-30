@@ -87,7 +87,7 @@ joinForm.addEventListener('submit', (event) => {
     if (url.origin !== window.location.origin || !roomPath.test(url.pathname)) throw new Error();
     window.location.assign(url.pathname);
   } catch {
-    showMessage(joinError, 'Paste a room invite link from Side by Side.');
+    showMessage(joinError, 'Paste a room invite link from Between Turns.');
     joinInput.focus();
   }
 });

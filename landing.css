@@ -940,6 +940,20 @@ dialog .primary-button {
   }
 }
 
+@media (max-width: 350px) {
+  .header-content {
+    gap: 8px;
+  }
+
+  .wordmark {
+    font-size: 1.125rem;
+  }
+
+  .join-button {
+    padding-inline: 6px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
