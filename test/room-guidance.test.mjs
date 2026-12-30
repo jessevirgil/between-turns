@@ -7,6 +7,15 @@ const stroke = { action: 'stroke', ink: 'blue', points: [10, 12, 50, 27] };
 
 function firstMove(id, state) {
   switch (id) {
+    case 'build-a-world': return { action: 'add', key: 'fox', x: 450, y: 400 };
+    case 'vision-board': return { action: 'add', key: 'heart', x: 450, y: 400 };
+    case 'discover-your-strengths': return { action: 'vote', choice: 'other' };
+    case 'wildwood-cards': {
+      const [card] = gameView(id, state, 0).playable;
+      if (card === undefined) return { action: 'draw' };
+      const wild = state.hands[0].find(c => c.id === card).rank === 'rainbow';
+      return { action: 'play', card, suit: wild ? 'leaf' : undefined };
+    }
     case 'checkers': return { from: 40, to: 33 };
     case 'dots-boxes': return { axis: 'horizontal', index: 0 };
     case 'meadow-trail': return { roll: true };
@@ -80,7 +89,7 @@ test('passing leaves the other player a choice and skipping advances both', () =
 test('prompt timing reflects the events in the current game', () => {
   assert.equal(promptTiming(null, 'highlight').warning, '');
   const supported = GAME_IDS.filter(id => !promptTiming(id, 'highlight').warning);
-  assert.deepEqual(supported.sort(), ['checkers', 'color-links', 'feelings-bingo', 'go-fish', 'mancala', 'tile-match']);
+  assert.deepEqual(supported.sort(), ['checkers', 'color-links', 'feelings-bingo', 'go-fish', 'mancala', 'tile-match', 'wildwood-cards']);
   assert.match(promptTiming('tic-tac-toe', 'highlight').warning, /Every 3 turns/);
   assert.equal(promptTiming('block-builder', 'three-turns').three, 'Every 3 changes');
   assert.match(promptTiming('music-lab', 'highlight').warning, /Every 3 changes/);

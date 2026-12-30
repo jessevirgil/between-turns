@@ -13,7 +13,12 @@ export function revisions(room) {
 export function moveTargets(game, move, player) {
   switch (game) {
     case 'would-you-rather':
+    case 'discover-your-strengths':
       return move?.action === 'vote' ? ['vote' + player] : [];
+    case 'build-a-world':
+    case 'vision-board':
+      if (move?.action === 'add') return ['place' + player];
+      return Number.isInteger(move?.id) ? ['piece' + move.id] : [];
     case 'block-builder':
     case 'music-lab':
       return Number.isInteger(move?.index) ? ['cell' + move.index] : [];

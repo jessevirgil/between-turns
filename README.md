@@ -20,6 +20,14 @@ Once you pick a game, open **How to play** below its title to see the goal, what
 
 Both players can vote at once and edit different parts of a shared board. Drawing strokes, blocks and note changes appear while they save. Starting another round discards any pending edits from the old one. **Prompt Wheel** keeps its labels when you switch games in the same room.
 
+## Shared activities
+
+- **Build a World** lets both players arrange characters, animals, buildings and scenery. **Vision Board** offers pictures of interests, places, strengths and things to try. Both activities are open-ended. You can play quietly or talk as you go.
+- Pick a picture, then tap the board, or drag it into place. Select a placed picture to move, resize or remove it. With a keyboard, use Enter to select, the arrow keys to move, and Enter to place. Hold Shift for smaller steps. Escape cancels and Delete removes a selected picture.
+- Each board holds up to 32 pictures and stays in its room when you switch games or rejoin. **Clear board** asks for confirmation and clears just that board for both players. When the room expires, both boards expire with it. No photo uploads or names are needed.
+- In **Discover Your Strengths**, each player picks a way to help a story character, suggests **Something else** aloud or passes. Choices stay hidden until both players respond. Either player can finish at any time. There’s no score or profile.
+- In **Wildwood Cards**, play a match by color, number or action. Each color has its own symbol. Hop gives you another turn, +1 gives your partner an extra card, and a Rainbow lets you choose a color. Your hand stays private. The first player to run out of cards wins.
+
 ## Conversation prompts
 
 Use **Set up prompts** in the lobby or **Conversation prompts** during a game. Choose a built-in deck or enter up to 12 questions, then pick when to show them. You can answer, listen, or keep playing. **Hide for both** dismisses the question on both screens.

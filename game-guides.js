@@ -1,4 +1,38 @@
+const sceneSteps = [
+  "Pick a picture, then tap where you want it. You can drag it there, too.",
+  "Tap a picture on the board to move it, change its size or remove it.",
+  "Using a keyboard? Pick a picture with Enter. Move with the arrow keys and press Enter to place it. Escape cancels.",
+];
+
 export const gameGuides = {
+  "build-a-world": {
+    goal: "Make a place together. It can be real or made up.",
+    steps: [...sceneSteps, "You can tell a story about your world or just build quietly."],
+    end: "Stop whenever you like. Your world stays in this room when you switch games. “Clear board” starts over for both of you.",
+  },
+  "vision-board": {
+    goal: "Make a picture of things you like, places you’d love to go and things you want to try.",
+    steps: [...sceneSteps, "You can each add a favorite thing. Share why you picked it if you like."],
+    end: "Decide together when you’re done. You can come back to this board in the same room or choose “Clear board” to start over.",
+  },
+  "discover-your-strengths": {
+    goal: "Find different ways to help the characters in a story. There’s no wrong choice.",
+    steps: [
+      "Pick an idea, choose “Something else” or pass. Your choice stays hidden until you both pick.",
+      "See your ideas together. You can talk about them, or go straight to the next story.",
+    ],
+    end: "Either of you can choose “Finish” at any time. Pick “New round” for a fresh story.",
+  },
+  "wildwood-cards": {
+    goal: "Be the first to play every card in your hand.",
+    steps: [
+      "Play a card that matches the color, number or action in the middle. Each color has its own picture.",
+      "Hop gives you another turn. +1 gives your partner one extra card, then it’s their turn.",
+      "A Rainbow always fits. Pick the color to play next.",
+      "No match? Draw one card. Your turn ends, even if the new card fits.",
+    ],
+    end: "The first player with an empty hand wins. If you both have to pass, it’s a tie.",
+  },
   "block-builder": {
     goal: "Make a picture together out of colorful squares.",
     steps: [

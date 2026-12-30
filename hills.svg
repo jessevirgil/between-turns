@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 380" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#b8dfe4"/>
+      <stop offset=".65" stop-color="#fcf2cd"/>
+    </linearGradient>
+    <linearGradient id="grass" x2=".13" y2="1">
+      <stop stop-color="#c9dfa4"/>
+      <stop offset="1" stop-color="#accf8f"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h800v380H0z"/>
+  <g fill="#fffdf4" opacity=".8">
+    <path d="M42 86c0-10 12-17 25-16 4-21 39-26 50-7 22-6 33 9 33 17 23-4 32 16 6 16H63q-21 1-21-10Z"/>
+    <path d="M604 59q3-11 21-10c10-24 42-23 50 1q19-2 21 13h-95z"/>
+  </g>
+  <path fill="#98b99e" d="M0 161Q125 84 261 184T560 174Q713 93 800 129V380H0Z"/>
+  <path fill="#b1ce99" d="M0 146C171 125 322 298 572 208Q726 140 800 174V380H0Z"/>
+  <path fill="url(#grass)" d="M0 197C198 246 380 161 557 209Q708 245 800 218V380H0Z"/>
+  <path fill="none" stroke="#7baa74" stroke-width="3" opacity=".7" stroke-linecap="round" d="m94 211 4 5 2-8m567 36 4 6 3-7m-141 77 4 5 3-7m-495 1 5 8 2-11m217-47 4 6 2-9m97 82 3 5 4-7m341-35 3 6 4-9"/>
+  <g fill="#fff3bd">
+    <circle cx="181" cy="302" r="3"/><circle cx="171" cy="307" r="2.5"/><circle cx="645" cy="344" r="3"/>
+    <circle cx="449" cy="255" r="2.5"/><circle cx="459" cy="252" r="2"/><circle cx="699" cy="244" r="2"/>
+  </g>
+</svg>

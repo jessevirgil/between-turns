@@ -54,7 +54,7 @@ function page(t, path, html) {
   return { window, doc, find, all, set, refresh: async () => { await poll(); await settle(); } };
 }
 
-async function createRoom(t, game) {
+async function createRoom(t, game, prepare) {
   const { DB, database } = localDatabase();
   t.after(() => database.close());
   const handler = createHandler(new Map());
@@ -64,6 +64,11 @@ async function createRoom(t, game) {
   });
   const { id, token } = await response.json();
   const saved = () => JSON.parse(database.prepare('SELECT payload FROM rooms WHERE id = ?').get(id).payload);
+  if (prepare) {
+    const room = saved();
+    prepare(room.state);
+    database.prepare('UPDATE rooms SET payload = ? WHERE id = ?').run(JSON.stringify(room), id);
+  }
   return { id, token, fetch, saved };
 }
 
@@ -97,8 +102,8 @@ async function visit(t, { id, fetch }, { seat, storage = {}, blocked = false } =
   return tab;
 }
 
-async function session(t, game) {
-  const site = await createRoom(t, game);
+async function session(t, game, prepare) {
+  const site = await createRoom(t, game, prepare);
   const a = await visit(t, site, { seat: site.token });
   const b = await visit(t, site);
   for (const tab of [a, b]) assert.equal(tab.find('#room').hidden, false);
@@ -467,4 +472,229 @@ test('keyboard focus follows the voting controls when a partner reveals the answ
   await settle();
   await a.refresh();
   assert.equal(a.doc.activeElement.textContent, 'Next question');
+});
+
+async function switchActivity(tab, game) {
+  tab.find('#change-game').click();
+  tab.find('#game-options input[value="' + game + '"]').click();
+  tab.find('#switch-game').click();
+  await settle();
+  assert.equal(tab.find('#game-picker').open, false);
+  assert.equal(tab.find('#game-board').dataset.game, game);
+}
+
+function press(tab, element, key) {
+  element.dispatchEvent(new tab.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+}
+
+function pointEvent(tab, node, type, clientX, clientY) {
+  const event = new tab.window.MouseEvent(type, { clientX, clientY, detail: 1, bubbles: true, cancelable: true });
+  Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: 'touch' } });
+  node.dispatchEvent(event);
+}
+
+test('both lists offer all activities in order, with filters and a working guide on each switch', async t => {
+  const landing = home(t);
+  const { a, b } = await session(t, 'vision-board');
+  const names = landing.all('.game-card h3').map(el => el.textContent);
+  assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en')));
+  assert.deepEqual(a.all('#game-options label > span:first-of-type').map(el => el.textContent), names);
+  const input = landing.find('#catalog-search');
+  input.value = 'wildwood';
+  input.dispatchEvent(new landing.window.Event('input', { bubbles: true }));
+  assert.equal(landing.find('#catalog-summary').textContent, '1 game');
+  landing.find('[value="cooperative"]').click();
+  assert.equal(landing.find('#catalog-summary').textContent, 'No matching games.');
+  input.value = 'vision board';
+  input.dispatchEvent(new landing.window.Event('input', { bubbles: true }));
+  assert.equal(landing.find('#catalog-summary').textContent, '1 game');
+  const invite = a.find('#invite-link').value;
+  for (const game of ['build-a-world', 'wildwood-cards', 'discover-your-strengths', 'vision-board']) {
+    a.find('#how-to-play').open = true;
+    await switchActivity(a, game);
+    await b.refresh();
+    for (const tab of [a, b]) {
+      assert.equal(tab.find('#invite-link').value, invite);
+      assert.equal(tab.find('#game-board').dataset.game, game);
+      assert.equal(tab.find('#how-to-play').hidden, false);
+      assert.equal(tab.find('#how-to-play').open, false);
+      assert.ok(tab.all('#guide-steps li').length > 1);
+    }
+  }
+});
+
+for (const [game, key] of [['build-a-world', 'robot'], ['vision-board', 'book']]) {
+  test(game + ' supports tap, keyboard, dragging, rejoin and a shared clear confirmation', async t => {
+    const site = await session(t, game);
+    const { a, b, saved } = site;
+    const stage = a.find('.scene-canvas');
+    const surface = a.find('.scene-surface');
+    stage.getBoundingClientRect = () => ({ left: 10, top: 80, width: 300, height: 200 });
+    const item = a.find('.scene-item[data-picture="' + key + '"]');
+    assert.equal(item.hidden, false);
+    assert.equal(a.find('#new-round').disabled, true);
+    pointEvent(a, item, 'click', 10, 352);
+    pointEvent(a, surface, 'click', 70, 130);
+    await settle();
+    assert.deepEqual(saved().state.pieces, [{ id: 0, key, x: 200, y: 250, size: 1 }]);
+    await b.refresh();
+    const piece = b.find('button.scene-piece');
+    piece.focus();
+    press(b, piece, 'ArrowRight');
+    assert.equal(b.doc.activeElement, b.find('.scene-surface'));
+    press(b, b.doc.activeElement, 'ArrowDown');
+    b.find('[aria-label="Large"]').click();
+    b.find('.scene-surface').click();
+    await settle();
+    assert.deepEqual(saved().state.pieces, [{ id: 0, key, x: 250, y: 300, size: 2 }]);
+    await a.refresh();
+    const original = a.find('button.scene-piece');
+    assert.equal(original.dataset.latest, 'true');
+    assert.equal(original.dataset.size, '2');
+    pointEvent(a, original, 'pointerdown', 85, 140);
+    pointEvent(a, original, 'pointermove', 125, 150);
+    await a.refresh();
+    pointEvent(a, original, 'pointerup', 220, 200);
+    pointEvent(a, original, 'click', 220, 200);
+    await settle();
+    assert.deepEqual(saved().state.pieces, [{ id: 0, key, x: 700, y: 600, size: 2 }]);
+    assert.equal(a.find('.scene-tools').hidden, true);
+    pointEvent(a, item, 'pointerdown', 90, 300);
+    pointEvent(a, item, 'pointermove', 97, 210);
+    pointEvent(a, item, 'pointerup', 97, 210);
+    await settle();
+    assert.equal(saved().state.pieces.length, 2);
+    const rejoined = await visit(t, site, { storage: b.close() });
+    assert.equal(rejoined.all('button.scene-piece').length, 2);
+    const last = rejoined.all('button.scene-piece').at(-1);
+    press(rejoined, last, 'Delete');
+    await settle();
+    assert.equal(saved().state.pieces.length, 1);
+    await a.refresh();
+    const oldInvite = a.find('#invite-link').value;
+    await switchActivity(a, 'tic-tac-toe');
+    await switchActivity(a, game);
+    assert.equal(a.find('#invite-link').value, oldInvite);
+    assert.equal(a.find('button.scene-piece').dataset.picture, key);
+    a.find('#new-round').click();
+    assert.equal(a.find('#restart-dialog').open, true);
+    a.find('#keep-playing').click();
+    assert.equal(saved().state.pieces.length, 1);
+    a.find('#new-round').click();
+    a.find('#confirm-restart').click();
+    await settle();
+    await rejoined.refresh();
+    assert.equal(a.find('#restart-dialog').open, false);
+    assert.equal(rejoined.all('button.scene-piece').length, 0);
+    const add = rejoined.find('.scene-item[data-picture="' + key + '"]');
+    add.focus();
+    add.click();
+    press(rejoined, rejoined.doc.activeElement, 'ArrowLeft');
+    press(rejoined, rejoined.doc.activeElement, 'Escape');
+    assert.equal(rejoined.doc.activeElement, add);
+    assert.equal(saved().state.pieces.length, 0);
+    add.click();
+    rejoined.find('.scene-surface').click();
+    await settle();
+    await a.refresh();
+    a.find('button.scene-piece').click();
+    a.find('.scene-remove').click();
+    await settle();
+    assert.equal(saved().state.pieces.length, 0);
+  });
+}
+
+test('story choices, a pass, the optional follow-up and an early finish work on both screens', async t => {
+  const site = await session(t, 'discover-your-strengths');
+  const { a, b, saved } = site;
+  a.find('[data-choice="other"]').click();
+  await settle();
+  await b.refresh();
+  assert.equal(b.find('.story-reveal').hidden, true);
+  assert.equal(b.find('.story-talk').hidden, true);
+  const host = await visit(t, site, { storage: a.close() });
+  assert.equal(host.find('[data-choice="other"]').getAttribute('aria-pressed'), 'true');
+  b.find('[data-choice="pass"]').click();
+  await settle();
+  await host.refresh();
+  for (const tab of [b, host]) {
+    assert.equal(tab.find('.story-reveal').hidden, false);
+    assert.equal(tab.find('.story-talk').hidden, false);
+    assert.equal(tab.find('.story-talk').open, false);
+    assert.ok(tab.find('.story-talk p').textContent.endsWith('?'));
+    assert.equal(tab.find('.story-result p').textContent, 'Something else');
+    assert.equal(tab.all('.story-result p')[1].textContent, 'Pass');
+  }
+  host.find('.story-talk').open = true;
+  assert.equal(b.find('.story-talk').open, false);
+  const first = host.find('.story-text').textContent;
+  host.find('.story-actions .primary-button').click();
+  await settle();
+  await b.refresh();
+  assert.notEqual(first, b.find('.story-text').textContent);
+  assert.equal(host.find('.story-talk').open, false);
+  host.find('[data-choice="0"]').click();
+  await settle();
+  await b.refresh();
+  b.find('.story-actions .quiet-button').click();
+  await settle();
+  await host.refresh();
+  assert.equal(saved().state.result, 'finished');
+  assert.deepEqual(saved().state.votes, [null, null]);
+  assert.equal(host.find('.story-reveal').hidden, true);
+  b.find('#new-round').click();
+  await settle();
+  await host.refresh();
+  assert.equal(host.find('[data-choice="0"]').disabled, false);
+  assert.equal(saved().state.result, null);
+});
+
+test('Wildwood Cards lets players cancel or choose a Rainbow, play special cards and finish', async t => {
+  const site = await session(t, 'wildwood-cards', state => {
+    const deck = [...state.stock, ...state.hands.flat(), ...state.pile];
+    const deal = (suit, rank) => deck.splice(deck.findIndex(c => c.suit === suit && c.rank === rank), 1)[0];
+    state.suit = 'wave';
+    state.pile = [deal('wave', 2)];
+    state.hands = [
+      [deal(null, 'rainbow'), deal('leaf', 5)],
+      [deal('leaf', 'hop'), deal('leaf', 'grow'), deal('wave', 5)],
+    ];
+    const bottom = deal('wave', 3);
+    state.stock = [...deck, bottom];
+  });
+  const { a, b, saved } = site;
+  const rainbow = a.find('.wood-hand [data-rank="rainbow"]');
+  assert.equal(a.find('.wood-hand [data-rank="5"]').disabled, true);
+  assert.equal(b.find('.wood-hand button:not(:disabled)'), null);
+  rainbow.click();
+  assert.equal(a.find('.wood-colors').hidden, false);
+  assert.equal(b.find('.wood-colors').hidden, true);
+  await a.refresh();
+  press(a, a.doc.activeElement, 'Escape');
+  assert.equal(a.doc.activeElement, rainbow);
+  assert.equal(saved().state.hands[0].length, 2);
+  rainbow.click();
+  a.find('.wood-color[data-suit="leaf"]').click();
+  await settle();
+  await b.refresh();
+  assert.equal(b.find('.wood-top').dataset.rank, 'rainbow');
+  assert.equal(b.find('.wood-match').dataset.suit, 'leaf');
+  b.find('.wood-hand [data-rank="hop"]').click();
+  await settle();
+  assert.equal(b.find('#status-title').textContent, 'Your turn');
+  b.find('.wood-hand [data-rank="grow"]').click();
+  await settle();
+  const host = await visit(t, site, { storage: a.close() });
+  assert.equal(host.all('.wood-hand button').length, 2);
+  assert.match(host.find('.wood-last').textContent, /extra card/);
+  assert.equal(host.find('.wood-top').dataset.latest, 'true');
+  host.find('.wood-hand [data-rank="5"]').click();
+  await settle();
+  await b.refresh();
+  b.find('.wood-hand [data-rank="5"]').click();
+  await settle();
+  await host.refresh();
+  assert.equal(saved().state.winner, 1);
+  assert.equal(b.find('#status-title').textContent, 'You won this round!');
+  assert.equal(host.find('#status-title').textContent, 'The other player won this round');
 });

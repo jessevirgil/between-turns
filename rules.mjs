@@ -4,9 +4,13 @@ import { gameRules as creativeGames } from './extra-creative-rules.mjs';
 import { gameRules as classicGames } from './extra-classic-rules.mjs';
 import { gameRules as conversationGames } from './extra-conversation-rules.mjs';
 import { gameRules as sessionGames } from './extra-session-rules.mjs';
+import { gameRules as scenes } from './scene-rules.mjs';
+import { strengths } from './strengths-rules.mjs';
+import { wildwood } from './wildwood-rules.mjs';
 
 const additionalGames = {
   ...wordGames, ...boardGames, ...creativeGames, ...classicGames, ...conversationGames, ...sessionGames,
+  ...scenes, 'discover-your-strengths': strengths, 'wildwood-cards': wildwood,
 };
 export const GAME_IDS = Object.freeze([
   'tic-tac-toe', 'four-in-a-row', 'word-guess', 'tile-match', ...Object.keys(additionalGames),

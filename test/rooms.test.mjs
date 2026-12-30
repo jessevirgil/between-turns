@@ -274,3 +274,105 @@ test('puzzle swaps can overlap in time only if they touch different tiles', asyn
   const updated = (await view()).state.tiles;
   assert.deepEqual([updated[a], updated[b], updated[c], updated[d]], [tiles[b], tiles[a], tiles[d], tiles[c]]);
 });
+
+for (const [game, key, second] of [['build-a-world', 'dragon', 'tree'], ['vision-board', 'art', 'heart']]) {
+  test(game + ' allows simultaneous placements and disjoint edits, but protects a moved or replaced object', async t => {
+    const { view, move } = await pair(t, game);
+    const action = { action: 'add', key, x: 120, y: 240 };
+    const both = await Promise.all([move(0, action), move(1, { ...action, key: second })]);
+    assert.deepEqual(both.map(r => r.status), [200, 200]);
+    const { state, version } = await view();
+    assert.equal(state.pieces.length, 2);
+    assert.deepEqual(state.pieces, (await view(1)).state.pieces);
+    const change = { action: 'move', id: 0, x: 820, y: 810, size: 2 };
+    const other = { ...change, id: 1, x: 520 };
+    assert.equal((await move(1, change, version)).status, 200);
+    assert.equal((await move(0, other, version)).status, 200);
+    assert.equal((await move(0, { ...change, x: 14 }, version)).status, 409);
+    const moved = await view(1);
+    assert.deepEqual(moved.state.pieces.map(p => [p.x, p.size]), [[820, 2], [520, 2]]);
+    const removed = await move(0, { action: 'remove', id: 0 }, moved.version);
+    const added = await move(1, action, removed.room.version);
+    assert.equal(added.room.state.pieces.at(-1).id, 0);
+    assert.equal((await move(0, change, moved.version)).status, 409);
+    assert.equal((await view()).state.pieces.at(-1).x, 120);
+  });
+
+  test(game + ' survives a rejoin and switching, and a reset only clears that board', async t => {
+    const { request, path, seats, post, move, view, advance } = await pair(t, game);
+    const rejoinKey = 'f'.repeat(64);
+    await request(path + '/join', { token: seats[1], rejoinKey });
+    const placed = await move(0, { action: 'add', key, x: 200, y: 690, size: 0 });
+    advance(31_000);
+    await request(path + '/join', { token: seats[0] });
+    const joined = await request(path + '/join', { rejoinKey });
+    assert.equal(joined.token, seats[1]);
+    assert.deepEqual(joined.room.state, placed.room.state);
+    const other = game === 'vision-board' ? 'build-a-world' : 'vision-board';
+    const switched = await post(1, 'switch', { game: other }, joined.room.version);
+    assert.equal(switched.room.id, joined.room.id);
+    assert.equal(switched.room.scenes, undefined);
+    const different = await move(1, { action: 'add', key: 'mountain', x: 0, y: 1000 }, switched.room.version);
+    const back = await post(0, 'switch', { game }, different.room.version);
+    assert.deepEqual(back.room.state, placed.room.state);
+    assert.equal((await move(1, { action: 'remove', id: 0 }, placed.room.version)).status, 409);
+    const reset = await post(0, 'reset', {}, back.room.version);
+    assert.deepEqual(reset.room.state.pieces, []);
+    const restored = await post(0, 'switch', { game: other }, reset.room.version);
+    assert.deepEqual(restored.room.state, different.room.state);
+    await post(0, 'switch', { game }, restored.room.version);
+    assert.deepEqual((await view(1)).state.pieces, []);
+  });
+}
+
+test('a story choice stays private on reconnect and simultaneous choices reveal only once', async t => {
+  const { path, request, seats, move, view, version } = await pair(t, 'discover-your-strengths');
+  const rejoinKey = '3'.repeat(64);
+  await request(path + '/join', { token: seats[0], rejoinKey });
+  const vote = { action: 'vote', choice: 'other' };
+  await move(0, vote);
+  const self = await request(path + '/join', { rejoinKey });
+  assert.equal(self.room.state.ownVote, 'other');
+  const waiting = await view(1);
+  assert.equal(waiting.state.otherReady, true);
+  for (const field of ['ownVote', 'lastMove', 'votes', 'skills', 'followUp']) assert.equal(waiting.state[field], null);
+  assert.ok(!JSON.stringify(waiting.state).includes('"other"'));
+  assert.equal((await move(1, { action: 'next' }, waiting.version)).status, 409);
+  assert.equal((await move(0, vote, waiting.version)).status, 409);
+  const revealed = await move(1, { action: 'vote', choice: 0 }, version);
+  assert.deepEqual(revealed.room.state.votes, ['other', 0]);
+  assert.deepEqual(revealed.room.state, (await view(1)).state);
+  assert.ok(revealed.room.state.followUp);
+  const next = await move(1, { action: 'next' }, revealed.room.version);
+  assert.notEqual(self.room.state.scene, next.room.state.scene);
+  assert.equal((await move(0, vote, revealed.room.version)).status, 409);
+  const votes = await Promise.all([move(0, vote, next.room.version), move(1, { action: 'vote', choice: 'pass' }, next.room.version)]);
+  assert.deepEqual(votes.map(r => r.status), [200, 200]);
+  assert.deepEqual((await view()).state.votes, ['other', 'pass']);
+});
+
+test('Wildwood Cards keeps hands and draw order private on both devices and after reconnect', async t => {
+  const { path, request, view, move, seats } = await pair(t, 'wildwood-cards');
+  const host = await view(0);
+  const guest = await view(1);
+  for (const { state } of [host, guest]) {
+    assert.deepEqual(Object.keys(state).sort(),
+      ['canDraw', 'empty', 'hand', 'lastMove', 'otherCount', 'playable', 'result', 'suit', 'top', 'turn', 'winner']);
+    assert.equal(state.otherCount, 5);
+    assert.equal(state.hand.length, 5);
+  }
+  assert.equal(guest.state.playable.length, 0);
+  assert.equal((await move(1, { action: 'draw' })).status, 409);
+  assert.equal((await move(0, { action: 'play', card: guest.state.hand[0].id })).status, 409);
+  const [card] = host.state.playable;
+  const wild = host.state.hand.find(c => c.id === card)?.rank === 'rainbow';
+  const result = await move(0, card == null ? { action: 'draw' } : { action: 'play', card, suit: wild ? 'wave' : undefined });
+  assert.equal(result.status, 200);
+  const rejoinKey = '1'.repeat(64);
+  await request(path + '/join', { token: seats[1], rejoinKey });
+  const restored = await request(path + '/join', { rejoinKey });
+  assert.deepEqual(restored.room.state, (await view(1)).state);
+  assert.deepEqual(restored.room.state.top, result.room.state.top);
+  assert.equal(restored.room.state.otherCount, result.room.state.hand.length);
+  assert.ok(restored.room.state.hand.every(c => !result.room.state.hand.some(other => c.id === other.id)));
+});

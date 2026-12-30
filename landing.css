@@ -1006,3 +1006,40 @@ dialog .primary-button {
   background: conic-gradient(#91aa91 0 60deg, #ead799 60deg 120deg, #cfa9bf 120deg 180deg, #a6c6cb 180deg 240deg, #e2a992 240deg 300deg, #b8acd5 300deg);
 }
 .session-wheel i { width: 17px; height: 17px; border: 1px solid currentColor; border-radius: 50%; background: #fdf4dd; }
+
+/* The activity tiles use the same illustrations as the boards. */
+.activity-art { display: flex; align-items: center; justify-content: center; }
+.activity-art span { display: block; width: min(30%, 74px); filter: drop-shadow(0 3px 1px #433a2720); }
+.activity-art svg { width: 100%; display: block; }
+.world-art { background: #d7e8cf url('/hills.svg') center/cover; }
+.world-art span:first-child { width: min(33%, 82px); }
+.world-art span:nth-child(2) { margin: 16px -4% 0 -9%; }
+.world-art span:last-child { width: min(23%, 52px); margin-top: 37px; }
+.stories-art { background: #f8e8c8; }
+.vision-art { background: radial-gradient(#b98d6355 1px, transparent 1px) 0 0/12px 12px, #eee7db; }
+.stories-art span, .vision-art span {
+  padding: 4px;
+  background: #fffcf1;
+  border-radius: 50%;
+  transform: rotate(-15deg) translateY(8px);
+}
+.stories-art span:nth-child(2), .vision-art span:nth-child(2) { transform: translateY(-8px); z-index: 1; margin-inline: -5%; }
+.stories-art span:last-child, .vision-art span:last-child { transform: rotate(15deg) translateY(8px); }
+.vision-art span { border-radius: 9px; }
+.wildwood-art { background: #deeadb; }
+.wildwood-art span {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: min(28%, 58px);
+  border: 2px solid var(--ink);
+  box-shadow: inset 0 0 0 2px #fffdf7aa;
+  aspect-ratio: .7;
+  border-radius: 7px;
+  background: #99d1a5;
+  font: 710 1.85rem/1 Fraunces, Georgia, serif;
+  transform: translateY(6px) rotate(-19deg);
+}
+.wildwood-art svg { width: 34%; position: absolute; top: 7%; left: 6%; }
+.wildwood-art span:nth-child(2) { background: #ffda7e; margin-inline: -8%; transform: translateY(-5px); z-index: 1; }
+.wildwood-art span:last-child { background: #94cbe8; transform: translateY(6px) rotate(19deg); }

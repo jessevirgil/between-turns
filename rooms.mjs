@@ -2,6 +2,7 @@ import { GAME_IDS, createGame, gameView, hideMismatch, isFreePlay, playMove } fr
 import { configurePrompts, promptView, trackPromptTurn } from './prompts.mjs';
 import { canApplyMove, moveTargets, recordBoardChange, revisions } from './room-sync.mjs';
 import { createCleanup, creationDelay } from './room-limits.mjs';
+import { libraries } from './scene-library.js';
 
 const ROOM_IDLE_LIMIT = 2 * 60 * 60 * 1000;
 const ONLINE_LIMIT = 30_000;
@@ -118,11 +119,20 @@ async function createRoom(db, game, now) {
 
 function startNextRound(room, game) {
   if (room.game === 'prompt-wheel') room.wheelLabels = room.state.labels;
+  // A deliberate reset clears the active scene. Switching games only puts
+  // it away, so neither player can accidentally discard a shared creation.
+  const switching = game !== room.game;
+  if (switching && Object.hasOwn(libraries, room.game)) {
+    room.scenes ??= {};
+    room.scenes[room.game] = room.state;
+  }
+  const saved = switching && Object.hasOwn(libraries, game) ? room.scenes?.[game] : null;
+  if (room.scenes) delete room.scenes[game];
   const previousState = game === room.game ? room.state
     : game === 'prompt-wheel' ? { labels: room.wheelLabels } : undefined;
   room.firstTurn = room.game === null ? 0 : 1 - room.firstTurn;
   room.game = game;
-  room.state = createGame(game, room.firstTurn, previousState);
+  room.state = saved || createGame(game, room.firstTurn, previousState);
   room.hideAt = null;
   recordBoardChange(room);
   room.round = room.version;

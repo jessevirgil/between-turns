@@ -2,6 +2,12 @@
 export function restartWarning(game, state) {
   if (!state || state.result) return '';
   switch (game) {
+    case 'build-a-world':
+    case 'vision-board':
+      return state.pieces.length ? 'This clears everything you’ve placed on this board for both of you.' : '';
+    case 'discover-your-strengths':
+      return state.number > 1 || state.ownVote !== null || state.otherReady
+        ? 'You’ll both start over with a new story.' : '';
     case 'block-builder':
       return state.cells.some(Boolean) ? 'This clears the picture for both of you.' : '';
     case 'music-lab':
@@ -21,14 +27,14 @@ export function restartWarning(game, state) {
 }
 
 // These games produce a capture or match in playRoomMove.
-const highlights = new Set(['checkers', 'mancala', 'tile-match', 'go-fish', 'color-links', 'feelings-bingo']);
+const highlights = new Set(['checkers', 'mancala', 'tile-match', 'go-fish', 'color-links', 'feelings-bingo', 'wildwood-cards']);
 
 export function promptTiming(game, frequency) {
   let three = 'Every 3 turns';
   let each = 'Every turn';
   let help = '';
   let warning = '';
-  if (game === 'block-builder' || game === 'music-lab') {
+  if (['block-builder', 'music-lab', 'vision-board', 'build-a-world'].includes(game)) {
     three = 'Every 3 changes';
     each = 'Every change';
     help = 'Changes by either player count.';
