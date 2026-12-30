@@ -1,8 +1,14 @@
 import { normalizePromptQuestions, parsePromptQuestions, PROMPT_QUESTION_ERROR } from './prompt-questions.js';
 import { MAX_DECK_FILE_BYTES, MAX_DECK_NAME, exportPromptDecks, importPromptDecks } from './prompt-deck-transfer.js';
+import { PROMPT_DECKS } from './prompt-decks.js';
 
 const get = (id) => document.getElementById(id);
 const DECKS_STORAGE_KEY = 'sbs-custom-prompt-decks:v1';
+const PROMPT_TIMING = {
+  'three-turns': 'A question appears every three turns.',
+  turn: 'A question appears after every turn.',
+  highlight: 'A question appears after a capture or match in games that have them.',
+};
 const DECK_EXPORT_FILENAME = 'side-by-side-prompt-decks.json';
 
 function createDeckId() {
@@ -259,6 +265,7 @@ function setupDeckLibrary(custom) {
       return;
     }
     custom.value = selected.questions.join('\n');
+    custom.dispatchEvent(new Event('input'));
     editingId = selected.id;
     title.value = selected.name;
     deletingId = '';
@@ -310,12 +317,21 @@ function setupDeckLibrary(custom) {
 
 export function setupPrompts(send) {
   const opener = get('open-prompts');
+  const lobbyPanel = get('lobby-prompt-panel');
+  const lobbyOpener = get('open-lobby-prompts');
+  const lobbyDraw = get('show-lobby-prompt');
+  const lobbyHelp = get('lobby-prompt-help');
+  const lobbyError = get('lobby-prompt-error');
+  const lobbyIntro = lobbyHelp.textContent;
   const dialog = get('prompt-settings');
   const form = get('prompt-form');
   const deck = get('prompt-deck');
   const frequency = get('prompt-frequency');
+  const frequencyHelp = get('prompt-frequency-help');
   const customField = get('custom-prompt-field');
   const custom = get('custom-prompts');
+  const example = get('prompt-example');
+  const exampleText = get('prompt-example-text');
   const draw = get('prompt-draw');
   const save = get('save-prompts');
   const cancel = get('close-prompts');
@@ -329,6 +345,9 @@ export function setupPrompts(send) {
   let preferences;
   let usable = false;
   let pending = false;
+  let inLobby = false;
+  let launchControl;
+  let focusQuestionOnClose = false;
 
   function clearError(element) {
     element.textContent = '';
@@ -338,32 +357,64 @@ export function setupPrompts(send) {
   function renderSettings() {
     const active = deck.value !== 'off';
     const editable = !pending;
+    const customDraft = deck.value === 'custom' ? parsePromptQuestions(custom.value) : null;
+    const sample = customDraft?.[0] ?? PROMPT_DECKS[deck.value]?.questions?.[0] ?? '';
+    example.hidden = !sample;
+    setText(exampleText, sample);
+
+    const showFrequencyHelp = active && frequency.value === 'highlight';
+    frequencyHelp.hidden = !showFrequencyHelp;
+    if (showFrequencyHelp) frequency.setAttribute('aria-describedby', frequencyHelp.id);
+    else frequency.removeAttribute('aria-describedby');
     frequency.disabled = !editable || !active;
     customField.hidden = deck.value !== 'custom';
     custom.disabled = !editable;
     deck.disabled = !editable;
     save.disabled = !usable || !editable;
     cancel.disabled = pending;
-    draw.hidden = !preferences || preferences.deck === 'off' || deck.value !== preferences.deck;
+    const roomHasDraft = preferences?.deck === deck.value && preferences.frequency === frequency.value
+      && (deck.value !== 'custom' || JSON.stringify(preferences.custom) === JSON.stringify(customDraft));
+    draw.hidden = !active || !roomHasDraft;
     draw.disabled = !usable || !editable;
     library.render(pending);
   }
 
-  function render(prompt, canUse) {
+  function setText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
+  }
+
+  function focusSettingsControl() {
+    const preferred = inLobby ? lobbyOpener : opener;
+    const target = launchControl && !launchControl.closest('[hidden]') && !launchControl.disabled
+      ? launchControl : preferred;
+    if (!target.closest('[hidden]')) target.focus({ preventScroll: true });
+  }
+
+  function render(prompt, canUse, isLobby) {
     preferences = prompt;
     usable = canUse;
+    inLobby = isLobby;
+    opener.hidden = inLobby;
+    lobbyPanel.hidden = !inLobby;
     opener.disabled = !usable;
+    lobbyOpener.disabled = !usable;
     const active = Boolean(prompt && prompt.deck !== 'off');
     opener.dataset.enabled = String(active);
-    opener.setAttribute('aria-label', active ? 'Prompts, on' : 'Prompts, off');
+    opener.setAttribute('aria-label', active ? 'Conversation prompts, on' : 'Conversation prompts, off');
     const text = prompt?.question ?? '';
     if (question.textContent !== text) {
       clearError(cardError);
+      clearError(lobbyError);
       question.textContent = text;
     }
     card.hidden = !text;
     next.disabled = !usable;
     skip.disabled = !usable;
+    lobbyDraw.hidden = !active || Boolean(text);
+    lobbyDraw.disabled = !usable;
+    setText(lobbyOpener, active ? 'Change prompt settings' : 'Set up prompts');
+    const deckTitle = PROMPT_DECKS[prompt?.deck]?.title ?? 'Custom prompts';
+    setText(lobbyHelp, active ? deckTitle + ' is on. ' + (PROMPT_TIMING[prompt.frequency] ?? '') : lobbyIntro);
     if (dialog.open) renderSettings();
   }
 
@@ -375,24 +426,39 @@ export function setupPrompts(send) {
     const saved = await send(data);
     pending = false;
     renderSettings();
-    if (saved) dialog.close();
+    if (saved) {
+      focusQuestionOnClose = data.action === 'draw';
+      dialog.close();
+    }
   }
 
-  opener.addEventListener('click', () => {
-    deck.value = preferences?.deck ?? 'off';
+  function openSettings(event) {
+    launchControl = event.currentTarget;
+    focusQuestionOnClose = false;
+    const currentDeck = preferences?.deck ?? 'off';
+    deck.value = currentDeck === 'off' ? 'check-in' : currentDeck;
     frequency.value = preferences?.frequency ?? 'three-turns';
     custom.value = preferences?.custom?.join('\n') ?? '';
     library.open();
     clearError(settingsError);
+    clearError(lobbyError);
     renderSettings();
     dialog.showModal();
     deck.focus();
+  }
+
+  opener.addEventListener('click', openSettings);
+  lobbyOpener.addEventListener('click', openSettings);
+  lobbyDraw.addEventListener('click', async () => {
+    clearError(lobbyError);
+    if (await send({ action: 'draw' })) question.focus();
   });
 
   form.addEventListener('change', () => {
     clearError(settingsError);
     renderSettings();
   });
+  custom.addEventListener('input', renderSettings);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -410,16 +476,24 @@ export function setupPrompts(send) {
   dialog.addEventListener('cancel', (event) => {
     if (pending) event.preventDefault();
   });
-  dialog.addEventListener('close', () => opener.focus({ preventScroll: true }));
+  dialog.addEventListener('close', () => {
+    if (focusQuestionOnClose && !card.hidden) question.focus();
+    else focusSettingsControl();
+    launchControl = undefined;
+    focusQuestionOnClose = false;
+  });
   draw.addEventListener('click', () => submitSettings({ action: 'draw' }));
   next.addEventListener('click', () => send({ action: 'draw' }));
   skip.addEventListener('click', async () => {
-    if (await send({ action: 'skip' })) opener.focus({ preventScroll: true });
+    if (await send({ action: 'skip' })) focusSettingsControl();
   });
 
   return {
     render,
     close() { dialog.close(); },
-    errorTarget() { return dialog.open ? settingsError : cardError; },
+    errorTarget() {
+      if (dialog.open) return settingsError;
+      return inLobby && card.hidden ? lobbyError : cardError;
+    },
   };
 }

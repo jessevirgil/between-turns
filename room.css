@@ -342,25 +342,29 @@ h1, h2, p { margin: 0; }
 
 .room-layout[data-lobby="true"] {
   grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr);
+  grid-template-areas: "invite game" "invite prompts" "players players";
   gap: 16px;
 }
 
+.room-shell:has(.room-layout[data-lobby="true"]) .room-actions { display: none; }
 .room-layout[data-lobby="true"] .room-side { display: contents; }
 .room-layout[data-lobby="true"] .invite-panel {
-  grid-row: span 2;
+  grid-area: invite;
   align-self: stretch;
-  padding: clamp(22px, 5vw, 48px);
+  padding: clamp(22px, 4vw, 38px);
 }
 
 .room-layout[data-lobby="true"] .invite-panel h2 { font-size: clamp(1.55rem, 3.8vw, 2.65rem); }
 .room-layout[data-lobby="true"] .invite-panel p { max-width: 34ch; font-size: 1rem; margin-bottom: 18px; }
 .room-layout[data-lobby="true"] .copy-button { width: auto; }
-.room-layout[data-lobby="true"] .players-panel { align-self: stretch; padding: 20px; }
+.room-layout[data-lobby="true"] .players-panel { grid-area: players; align-self: stretch; padding: 20px; }
 .room-layout[data-lobby="true"] .players-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .room-layout[data-lobby="true"] .player + .player { border-top: 0; border-left: 1px solid #e4e6db; padding-left: 12px; }
 
-.choose-panel { align-self: stretch; padding: 20px; }
-.choose-panel h2 { font: 650 1.21rem/1.2 var(--display); letter-spacing: -.032em; }
+.choose-panel { display: grid; align-content: center; justify-items: start; align-self: stretch; padding: 20px; }
+.room-layout[data-lobby="true"] .choose-panel { grid-area: game; }
+.room-layout[data-lobby="true"] .lobby-prompt-panel { grid-area: prompts; }
+.choose-panel h2 { font: 650 1.33rem/1.2 var(--display); letter-spacing: -.032em; }
 .choose-panel p { font-size: .89rem; color: var(--muted); margin: 6px 0 12px; }
 
 .board-button { border: 0; padding: 0; }
@@ -529,8 +533,7 @@ h1, h2, p { margin: 0; }
   .room-layout { grid-template-columns: 1fr; gap: 15px; }
   .room-side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 13px; }
   .game-board { min-height: 0; padding: clamp(15px, 4.5vw, 25px); }
-  .room-layout[data-lobby="true"] { grid-template-columns: 1fr; }
-  .room-layout[data-lobby="true"] .invite-panel { grid-row: auto; }
+  .room-layout[data-lobby="true"] { grid-template-columns: 1fr; grid-template-areas: "invite" "game" "prompts" "players"; }
 }
 
 @media (max-width: 465px) {
@@ -551,7 +554,15 @@ h1, h2, p { margin: 0; }
   .room-shell:has(.room-layout[data-lobby="true"]) { padding-top: 22px; }
   .room-shell:has(.room-layout[data-lobby="true"]) .room-heading h1 { font-size: clamp(2rem, 8.5vw, 2.6rem); }
   .room-layout[data-lobby="true"] { gap: 12px; }
-  .choose-panel p { margin-bottom: 8px; }
+  .choose-panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "title action" "detail detail";
+    align-items: center;
+    gap: 6px 8px;
+  }
+  .choose-panel h2 { grid-area: title; font-size: 1.21rem; }
+  .choose-panel p { grid-area: detail; margin: 0; }
+  .choose-panel .action-button { grid-area: action; padding-inline: 12px; white-space: nowrap; }
   .room-layout[data-lobby="true"] .invite-panel { position: relative; }
   .room-layout[data-lobby="true"] .invite-motif { position: absolute; top: 15px; right: 15px; transform: scale(.76); }
   .room-layout[data-lobby="true"] .invite-panel h2 { padding-right: 59px; }
@@ -560,6 +571,13 @@ h1, h2, p { margin: 0; }
   .room-layout[data-lobby="true"] .player { gap: 7px; padding-block: 4px; }
   .room-layout[data-lobby="true"] .player-name { font-size: .82rem; }
   .room-layout[data-lobby="true"] .player-avatar { width: 30px; height: 30px; }
+}
+
+@media (max-width: 350px) {
+  .room-shell:has(.room-layout[data-lobby="true"]) { padding-top: 18px; }
+  .room-shell:has(.room-layout[data-lobby="true"]) .room-heading { margin-bottom: 12px; }
+  .room-layout[data-lobby="true"] { gap: 10px; }
+  .choose-panel { padding-block: 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

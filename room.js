@@ -456,7 +456,7 @@ function renderRoom(previousGame) {
 
   changeGameButton.disabled = !connected || sending;
   chooseGameButton.disabled = !connected || sending;
-  prompts.render(room.prompts, connected && !sending);
+  prompts.render(room.prompts, connected && !sending, room.game === null);
   if (gamePicker.open) renderPicker(previousGame);
 }
 

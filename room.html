@@ -45,7 +45,7 @@
           <p id="game-rules" class="game-rules"></p>
         </div>
         <div class="room-actions">
-          <button class="action-button quiet-button" type="button" id="open-prompts" aria-haspopup="dialog">Prompts</button>
+          <button class="action-button quiet-button" type="button" id="open-prompts" aria-haspopup="dialog">Conversation prompts</button>
           <button class="action-button quiet-button" type="button" id="new-round" hidden disabled>New round</button>
         </div>
       </div>
@@ -53,7 +53,7 @@
       <section class="prompt-card" id="prompt-card" aria-labelledby="prompt-card-title" hidden>
         <div>
           <h2 id="prompt-card-title">Conversation prompt</h2>
-          <p id="prompt-question" role="status"></p>
+          <p id="prompt-question" role="status" tabindex="-1"></p>
           <p class="picker-error" id="prompt-card-error" role="status" hidden></p>
         </div>
         <div class="prompt-card-actions">
@@ -120,7 +120,17 @@
         <section class="choose-panel" id="choose-panel" aria-labelledby="choose-title" hidden>
           <h2 id="choose-title">Start playing</h2>
           <p id="choose-help">Choose a game now or wait for the other player to join.</p>
-          <button class="action-button quiet-button" id="choose-game" type="button" aria-haspopup="dialog">Pick a game</button>
+          <button class="action-button primary-button" id="choose-game" type="button" aria-haspopup="dialog">Pick a game</button>
+        </section>
+
+        <section class="lobby-prompt-panel" id="lobby-prompt-panel" aria-labelledby="lobby-prompt-title" hidden>
+          <h2 id="lobby-prompt-title">Conversation prompts</h2>
+          <p id="lobby-prompt-help">Optional questions between turns. Both can answer aloud or skip.</p>
+          <div class="lobby-prompt-actions">
+            <button class="action-button quiet-button" id="open-lobby-prompts" type="button" aria-haspopup="dialog">Set up prompts</button>
+            <button class="action-button quiet-button" id="show-lobby-prompt" type="button" hidden>Show a question</button>
+          </div>
+          <p class="picker-error" id="lobby-prompt-error" role="status" hidden></p>
         </section>
       </div>
     </div>
@@ -147,8 +157,8 @@
   <dialog class="game-picker prompt-settings" id="prompt-settings" aria-labelledby="prompt-settings-title" aria-describedby="prompt-settings-help">
     <form id="prompt-form">
       <h2 id="prompt-settings-title">Conversation prompts</h2>
-      <p id="prompt-settings-help">Questions appear for both players. Answer out loud, or skip any question.</p>
-      <label for="prompt-deck">Deck</label>
+      <p id="prompt-settings-help">Choose a deck and timing, and preview a question privately. <strong>Apply to room</strong> shares questions with both players. Answer aloud or skip any.</p>
+      <label for="prompt-deck">Question deck</label>
       <select id="prompt-deck">
         <option value="off">Off</option>
         <option value="check-in">Check-in</option>
@@ -157,13 +167,17 @@
         <option value="getting-to-know-you">Getting to know you</option>
         <option value="custom">Custom prompts</option>
       </select>
-      <label for="prompt-frequency">When to show a question</label>
+      <label for="prompt-frequency">When questions appear</label>
       <select id="prompt-frequency" aria-describedby="prompt-frequency-help">
         <option value="three-turns">Every 3 turns</option>
         <option value="turn">Every turn</option>
         <option value="highlight">Captures and matches</option>
       </select>
       <p id="prompt-frequency-help" class="prompt-field-note">The capture and match setting only applies in games with those moves.</p>
+      <section class="prompt-example" id="prompt-example" aria-labelledby="prompt-example-title" hidden>
+        <h3 id="prompt-example-title">Example question</h3>
+        <p id="prompt-example-text"></p>
+      </section>
       <div id="custom-prompt-field" hidden>
         <label for="custom-prompts">Your questions</label>
         <textarea id="custom-prompts" rows="4" maxlength="1932" aria-describedby="custom-prompt-help"></textarea>
