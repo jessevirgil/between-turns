@@ -6,7 +6,7 @@
 }
 .room-actions { justify-content: flex-end; }
 .room-actions button { white-space: nowrap; }
-#open-prompts[data-enabled="true"] { border-color: #98ae8f; background: #e8f0e2; }
+.quiet-button[data-enabled="true"] { border-color: #98ae8f; background: #e8f0e2; }
 
 .lobby-prompt-panel {
   min-width: 0;
@@ -102,7 +102,11 @@
   font-size: .86rem;
   overflow-wrap: anywhere;
 }
-.prompt-deck-danger:not(:disabled) { color: #852f27; border-color: #cc9b91; }
+.prompt-deck-danger:not(:disabled) {
+  --quiet-hover: #852f27;
+  color: var(--quiet-hover);
+  border-color: #cc9b91;
+}
 .prompt-deck-status { overflow-wrap: anywhere; }
 .prompt-deck-status[data-error="true"] { color: #852f27; }
 .prompt-deck-status:empty { margin: 0; }

@@ -118,9 +118,22 @@ h1, h2, p { margin: 0; }
 .primary-button { color: #fffdf7; background: var(--action); }
 .primary-button:not(:disabled):hover { background: #1a4031; }
 .primary-button:disabled { color: #647463; background: #e5eadf; border-color: #d7ded2; }
-.quiet-button { color: var(--ink); border-color: #c8cebf; background: transparent; white-space: nowrap; }
-.quiet-button:not(:disabled):hover { border-color: #9aa898; background: #edf0e6; }
+.quiet-button {
+  color: var(--ink);
+  border-color: #c8cebf;
+  background: transparent;
+  white-space: nowrap;
+  transition: none;
+}
 .quiet-button:disabled { color: #69766d; border-color: #dce0d3; }
+
+@media (hover: hover) {
+  .quiet-button:not(:disabled, [aria-disabled="true"]):hover {
+    color: var(--porcelain);
+    background: var(--quiet-hover, var(--action));
+    border-color: var(--quiet-hover, var(--action));
+  }
+}
 
 .game-picker {
   width: min(575px, calc(100% - 28px));

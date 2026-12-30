@@ -143,11 +143,6 @@ button:disabled {
   white-space: nowrap;
 }
 
-.join-button:hover {
-  background: #e9eee2;
-  border-color: #9dae99;
-}
-
 .link-icon {
   position: relative;
   width: 17px;
@@ -225,7 +220,18 @@ button:disabled {
   font-weight: 700;
 }
 
-.secondary-button:not(:disabled):hover { background: #e9eee2; }
+@media (hover: hover) {
+  .join-button:not(:disabled):hover,
+  .secondary-button:not(:disabled):hover {
+    border-color: var(--action);
+    background: var(--action);
+    color: white;
+  }
+
+  .join-button:not(:disabled):hover .link-icon {
+    color: inherit;
+  }
+}
 
 .primary-button {
   display: inline-flex;
