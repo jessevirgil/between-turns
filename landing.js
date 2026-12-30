@@ -8,8 +8,7 @@ const roomPath = /^\/room\/([a-f0-9]{24})\/?$/;
 const previousOrigin = 'https://side-by-side-games.hometownrival.chatgpt.site';
 const catalogTools = document.querySelector('#catalog-tools');
 const catalogSearch = document.querySelector('#catalog-search');
-const catalogStyle = document.querySelector('#catalog-style');
-const catalogSort = document.querySelector('#catalog-sort');
+const catalogStyle = catalogTools.elements.namedItem('play-style');
 const catalogSummary = document.querySelector('#catalog-summary');
 const catalogReset = document.querySelector('#catalog-reset');
 const gameGrid = document.querySelector('#game-grid');
@@ -22,23 +21,13 @@ const catalog = Array.from(gameGrid.querySelectorAll('.game-card'), (card) => {
   const title = card.querySelector('h3').textContent;
   const description = card.querySelector('.card-content p').textContent;
   const style = card.querySelector('.game-mode').classList.contains('coop') ? 'cooperative' : 'competitive';
-  return { card, title, style, query: searchText(title + ' ' + description) };
+  return { card, style, query: searchText(title + ' ' + description) };
 });
-const compareNames = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
-const nameOrder = [...catalog].sort((a, b) => compareNames.compare(a.title, b.title));
-const sortOrders = { default: catalog, 'name-asc': nameOrder, 'name-desc': [...nameOrder].reverse() };
-let activeSort = 'default';
 
 function updateCatalog() {
   const query = searchText(catalogSearch.value);
   const terms = query ? query.split(' ') : [];
   const style = catalogStyle.value;
-  const sort = catalogSort.value;
-
-  if (sort !== activeSort) {
-    gameGrid.append(...sortOrders[sort].map(({ card }) => card));
-    activeSort = sort;
-  }
 
   let count = 0;
   for (const game of catalog) {
@@ -49,13 +38,11 @@ function updateCatalog() {
 
   const summary = count === 0 ? 'No matching games.' : count + (count === 1 ? ' game' : ' games');
   if (catalogSummary.textContent !== summary) catalogSummary.textContent = summary;
-  catalogReset.hidden = !catalogSearch.value && style === 'all' && sort === 'default';
+  catalogReset.hidden = !catalogSearch.value && style === 'all';
 }
 
 catalogTools.addEventListener('submit', (event) => event.preventDefault());
-catalogSearch.addEventListener('input', updateCatalog);
-catalogStyle.addEventListener('change', updateCatalog);
-catalogSort.addEventListener('change', updateCatalog);
+catalogTools.addEventListener('input', updateCatalog);
 catalogReset.addEventListener('click', () => {
   catalogTools.reset();
   updateCatalog();

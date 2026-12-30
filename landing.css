@@ -288,24 +288,24 @@ button:disabled {
 
 .catalog-controls {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: 12px 18px;
 }
 
-.catalog-field {
-  display: grid;
-  min-width: 0;
-  gap: 5px;
+.catalog-search-field,
+.catalog-style legend {
   color: var(--ink);
   font-size: 0.875rem;
   font-weight: 700;
 }
 
-.catalog-field input,
-.catalog-field select {
+.catalog-search-field input {
+  display: block;
   width: 100%;
   min-width: 0;
   min-height: 44px;
+  margin-top: 5px;
   padding: 8px 10px;
   border: 1px solid #aabbaa;
   border-radius: 8px;
@@ -314,8 +314,49 @@ button:disabled {
   font: 500 1rem/1.4 var(--sans);
 }
 
-.catalog-field input::placeholder {
+.catalog-search-field input::placeholder {
   color: var(--muted);
+}
+
+.catalog-style {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.catalog-style legend {
+  margin-bottom: 5px;
+  padding: 0;
+}
+
+.catalog-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(10px, 2.5vw, 24px);
+}
+
+.catalog-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: clamp(0.875rem, 4vw, 1rem);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.catalog-options input {
+  width: 1.125em;
+  height: 1.125em;
+  margin: 0;
+  accent-color: var(--action);
+  cursor: pointer;
+}
+
+.catalog-options label:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .catalog-feedback {
@@ -868,15 +909,6 @@ dialog .primary-button {
     min-height: 0;
     aspect-ratio: 1.58;
     border-radius: 10px;
-  }
-
-  .catalog-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px 10px;
-  }
-
-  .catalog-search-field {
-    grid-column: 1 / -1;
   }
 
   .game-grid {
