@@ -5,6 +5,7 @@ import { gameClients as classicGames } from "./extra-classic-client.js";
 import { gameClients as conversationGames } from "./extra-conversation-client.js";
 import { gameClients as sessionGames } from "./extra-session-client.js";
 import { setupPrompts } from "./room-prompts.js";
+import { gameGuides } from "./game-guides.js";
 
 const games = {
   "tic-tac-toe": {
@@ -64,6 +65,7 @@ const get = (id) => document.getElementById(id);
 const notice = get("notice");
 const roomElement = get("room");
 const board = get("game-board");
+const howToPlay = get("how-to-play");
 const resetButton = get("new-round");
 const changeGameButton = get("change-game");
 const chooseGameButton = get("choose-game");
@@ -99,6 +101,17 @@ let pickerOpener;
 
 function setText(element, value) {
   if (element.textContent !== value) element.textContent = value;
+}
+
+function showGameGuide(gameId) {
+  const guide = gameGuides[gameId];
+  howToPlay.open = false;
+  howToPlay.hidden = !guide;
+  if (!guide) return;
+  setText(get("guide-goal"), guide.goal);
+  setText(get("guide-turn-label"), games[gameId].freePlay ? "Play together" : "Your turn");
+  get("guide-steps").replaceChildren(...guide.steps.map((step) => fragmentElement("li", "", step)));
+  setText(get("guide-end"), guide.end);
 }
 
 function setControl(button, enabled) {
@@ -361,6 +374,7 @@ function receiveRoom(incoming, requestedFrom = room) {
     setText(get("game-title"), game?.title ?? "Your game room");
     setText(get("game-kind"), game?.kind ?? "");
     setText(get("game-rules"), game?.rules ?? "");
+    showGameGuide(room.game);
     refreshBoard?.dispose?.();
     board.replaceChildren();
     board.dataset.game = room.game ?? "";

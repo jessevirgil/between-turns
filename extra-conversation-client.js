@@ -324,7 +324,7 @@ export const gameClients = {
   'color-links': {
     title: 'Color Links',
     kind: 'Take turns · Match cards',
-    rules: 'Link a card to either trail by matching its color or symbol. If no card fits, draw and pass. Empty your hand to win. If the pile runs out and neither player can go, the smaller hand wins.',
+    rules: 'Match a card to either trail by color or symbol. Play all your cards to win.',
     controls: 'Pick a card that matches either trail, then choose the trail.',
     glyphs: ['1', '2'],
     setup: setupLinks,
@@ -332,7 +332,7 @@ export const gameClients = {
   'go-fish': {
     title: 'Go Fish',
     kind: 'Take turns · Collect pairs',
-    rules: 'Ask for a rank you’re holding. If the other player has it, collect the pair and go again. Otherwise draw from the pond. If you draw the rank you asked for, go again. The most pairs wins.',
+    rules: 'Ask your partner for a matching card. Collect the most pairs to win.',
     controls: 'Pick a rank in your hand to ask the other player.',
     glyphs: ['1', '2'],
     setup: setupFish,

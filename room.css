@@ -56,15 +56,17 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 .wordmark { font-size: 1.6rem; }
 
 .room-shell { padding: clamp(35px, 6vw, 72px) 0 clamp(40px, 7vw, 88px); }
-.room-shell:has(.room-layout[data-lobby="false"]) { padding-top: clamp(24px, 4vw, 40px); }
+.room-shell:has(.room-layout[data-lobby="false"]) { padding-top: clamp(18px, 3svh, 32px); }
 
 .room-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+  align-items: end;
+  gap: 4px 24px;
   margin-bottom: 29px;
 }
+
+.room-heading .room-actions { grid-area: 1 / 2; }
 
 .game-kind {
   color: var(--muted);
@@ -82,9 +84,57 @@ h1, h2, p { margin: 0; }
 }
 
 .room-heading h1 { margin: 7px 0 10px; }
-.room-shell:has(.room-layout[data-lobby="false"]) .room-heading { margin-bottom: 18px; }
+.room-shell:has(.room-layout[data-lobby="false"]) .room-heading { margin-bottom: 10px; }
 .room-shell:has(.room-layout[data-lobby="false"]) .room-heading h1 { font-size: clamp(2.35rem, 5.6vw, 3.55rem); }
 .game-rules { max-width: 53ch; color: var(--muted); font-size: 1rem; }
+
+.how-to-play { grid-column: 1 / -1; }
+.how-to-play summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  padding: 8px 12px 8px 8px;
+  margin-left: -8px;
+  border-radius: 8px;
+  color: var(--action);
+  font-size: .94rem;
+  font-weight: 750;
+  list-style: none;
+  cursor: pointer;
+}
+.how-to-play summary::-webkit-details-marker { display: none; }
+.how-to-play summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: -4px 0 0 2px;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: rotate(45deg);
+}
+.how-to-play[open] summary::after { transform: rotate(225deg); margin-top: 4px; }
+@media (hover: hover) {
+  .how-to-play summary:hover { background: var(--action); color: var(--porcelain); }
+}
+
+.game-guide {
+  display: grid;
+  grid-template-columns: 1fr 1.65fr 1.15fr;
+  gap: 18px;
+  margin: 6px 0;
+  padding: 18px 20px;
+  background: var(--porcelain);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.game-guide > div + div { padding-left: 18px; border-left: 1px solid var(--line); }
+.game-guide dt { font: 650 1.25rem/1.2 var(--display); letter-spacing: -.035em; }
+.game-guide dd { margin: 6px 0 0; }
+.game-guide ul { margin: 0; padding-left: 1.1em; }
+.game-guide li::marker { color: var(--action); }
+.game-guide li + li { margin-top: 5px; }
 
 .action-button {
   min-height: 44px;
@@ -347,6 +397,7 @@ h1, h2, p { margin: 0; }
 }
 
 .room-shell:has(.room-layout[data-lobby="true"]) .room-actions { display: none; }
+.room-shell:has(.room-layout[data-lobby="true"]) .room-heading { display: block; }
 .room-layout[data-lobby="true"] .room-side { display: contents; }
 .room-layout[data-lobby="true"] .invite-panel {
   grid-area: invite;
@@ -530,6 +581,10 @@ h1, h2, p { margin: 0; }
 
 @media (max-width: 750px) {
   .shell { width: calc(100% - 34px); }
+  .room-heading { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .room-heading .room-actions { grid-area: auto; justify-content: flex-start; }
+  .game-guide { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
+  .game-guide > div + div { padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); }
   .room-layout { grid-template-columns: 1fr; gap: 15px; }
   .room-side { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 13px; }
   .game-board { min-height: 0; padding: clamp(15px, 4.5vw, 25px); }
@@ -541,7 +596,7 @@ h1, h2, p { margin: 0; }
   .wordmark { font-size: clamp(1.14rem, 7vw, 1.43rem); }
   #change-game { padding-inline: 10px; font-size: .84rem; }
   .game-options { grid-template-columns: 1fr; }
-  .room-heading { display: grid; align-items: start; gap: 13px; margin-bottom: 16px; }
+  .room-heading { margin-bottom: 16px; }
   .room-heading .action-button { justify-self: start; min-height: 42px; padding-block: 9px; }
   .room-side { grid-template-columns: 1fr; }
   .latest-indicator { gap: 5px; font-size: .69rem; }

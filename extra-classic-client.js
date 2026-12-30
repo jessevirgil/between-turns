@@ -211,14 +211,7 @@ function setupMancala({ board, move }) {
       pits.push({ pit, total, index, player, name });
     });
   }
-  const guide = element('details', 'mancala-guide');
-  guide.append(
-    element('summary', '', 'How sowing works'),
-    element('p', '', 'Seeds go one by one through the next pits and your store. Skip the other player’s store.'),
-    element('p', '', 'If your last seed lands in an empty pit on your side, collect it and the seeds opposite it when there are any.'),
-    element('p', '', 'When one side is empty, the other player collects the seeds left in their own pits.'),
-  );
-  panel.append(stores, grid, guide);
+  panel.append(stores, grid);
   board.append(panel);
 
   return (state, canMove, room) => {

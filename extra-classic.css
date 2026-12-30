@@ -221,15 +221,6 @@
 .mancala-pit-total { font-size: clamp(.94rem, 3.6vw, 1.56rem); }
 .mancala-pit-label { margin-top: 2px; font-size: .66rem; }
 
-.mancala-guide {
-  margin-top: 9px;
-  color: var(--muted);
-  font-size: .83rem;
-}
-
-.mancala-guide summary { cursor: pointer; font-weight: 700; }
-.mancala-guide p { margin-top: 5px; }
-
 .classic-meadow { width: min(100%, 484px); }
 .meadow-grid {
   display: grid;
