@@ -36,7 +36,7 @@
       <h1 id="notice-title" tabindex="-1">Opening your room</h1>
       <p id="notice-detail" role="status">Getting the game ready…</p>
       <button class="action-button primary-button" type="button" id="retry" hidden>Try again</button>
-      <a class="action-button primary-button" href="/" id="notice-home" hidden>Create a room</a>
+      <a class="action-button primary-button" href="/" id="notice-home" hidden>Go to home page</a>
     </section>
 
     <div id="room" hidden>
@@ -69,20 +69,25 @@
           </dl>
         </details>
         <div class="room-actions">
-          <button class="action-button quiet-button" type="button" id="open-prompts" aria-haspopup="dialog">Conversation prompts</button>
+          <button class="action-button quiet-button" type="button" id="open-prompts" aria-haspopup="dialog">Conversation prompts · Off</button>
           <button class="action-button quiet-button" type="button" id="new-round" hidden disabled>New round</button>
         </div>
       </div>
       <p class="sr-only" id="game-change-status" role="status"></p>
+      <div class="timing-notice" id="timing-notice" hidden>
+        <p id="timing-notice-text" role="status"></p>
+        <button type="button" class="action-button quiet-button" id="change-timing" aria-haspopup="dialog">Change timing</button>
+      </div>
       <section class="prompt-card" id="prompt-card" aria-labelledby="prompt-card-title" hidden>
         <div>
           <h2 id="prompt-card-title">Conversation prompt</h2>
-          <p id="prompt-question" role="status" tabindex="-1"></p>
+          <p id="prompt-question" role="status" tabindex="-1" aria-describedby="prompt-choice"></p>
+          <p id="prompt-choice">You can answer out loud, listen, or keep playing.</p>
           <p class="picker-error" id="prompt-card-error" role="status" hidden></p>
         </div>
         <div class="prompt-card-actions">
           <button class="action-button quiet-button" type="button" id="prompt-next">Next prompt</button>
-          <button class="action-button quiet-button" type="button" id="prompt-skip">Skip</button>
+          <button class="action-button quiet-button" type="button" id="prompt-skip">Hide for both</button>
         </div>
       </section>
 
@@ -102,12 +107,12 @@
         </section>
 
         <aside class="room-side" aria-label="Room details">
-          <section class="invite-panel">
+          <section class="invite-panel lobby-primary" id="invite-panel" aria-labelledby="invite-title">
             <div class="invite-motif" aria-hidden="true">
               <span class="invite-chip chip-one">✦</span><span class="invite-chip chip-two">✳︎</span>
             </div>
-            <h2>Invite someone</h2>
-            <p id="invite-detail">Share this room link with the other player. It stays the same when you switch games.</p>
+            <h2 id="invite-title">Invite someone</h2>
+            <p id="invite-detail">Send this link to the other player. It works for every game in this room.</p>
             <button class="action-button primary-button copy-button" id="copy-link" type="button">
               <span class="copy-icon" aria-hidden="true"></span><span id="copy-label">Copy invite link</span>
             </button>
@@ -116,6 +121,7 @@
               <input type="text" spellcheck="false" readonly id="invite-link">
             </label>
             <span class="sr-only" id="copy-feedback" role="status"></span>
+            <p id="call-note">If you’re on a call, keep it open while you play.</p>
           </section>
 
           <section class="players-panel">
@@ -141,10 +147,10 @@
           </section>
         </aside>
 
-        <section class="choose-panel" id="choose-panel" aria-labelledby="choose-title" hidden>
-          <h2 id="choose-title">Start playing</h2>
+        <section class="choose-panel lobby-secondary" id="choose-panel" aria-labelledby="choose-title" hidden>
+          <h2 id="choose-title" aria-live="polite">Start playing</h2>
           <p id="choose-help">Choose a game now or wait for the other player to join.</p>
-          <button class="action-button primary-button" id="choose-game" type="button" aria-haspopup="dialog">Pick a game</button>
+          <button class="action-button quiet-button" id="choose-game" type="button" aria-haspopup="dialog">Pick a game</button>
         </section>
 
         <section class="lobby-prompt-panel" id="lobby-prompt-panel" aria-labelledby="lobby-prompt-title" hidden>
@@ -160,10 +166,19 @@
     </div>
   </main>
 
+  <dialog class="game-picker restart-dialog" id="restart-dialog" aria-labelledby="restart-title" aria-describedby="restart-detail">
+    <h2 id="restart-title">Start a new round?</h2>
+    <p id="restart-detail"></p>
+    <div class="picker-actions">
+      <button class="action-button quiet-button" type="button" id="keep-playing" autofocus>Keep playing</button>
+      <button class="action-button primary-button" type="button" id="confirm-restart">Start new round</button>
+    </div>
+  </dialog>
+
   <dialog class="game-picker" id="game-picker" aria-labelledby="game-picker-title" aria-describedby="game-picker-help">
     <form id="game-picker-form">
       <h2 id="game-picker-title">Change game</h2>
-      <p id="game-picker-help">Switching starts a fresh game for both players in this room. The invite link stays the same.</p>
+      <p id="game-picker-help">Switching games clears this round for both of you. Your room link stays the same.</p>
       <label class="sr-only" for="game-search">Find a game</label>
       <input id="game-search" type="search" placeholder="Find a game" autocomplete="off">
       <fieldset class="game-options" id="game-options">
@@ -181,7 +196,7 @@
   <dialog class="game-picker prompt-settings" id="prompt-settings" aria-labelledby="prompt-settings-title" aria-describedby="prompt-settings-help">
     <form id="prompt-form">
       <h2 id="prompt-settings-title">Conversation prompts</h2>
-      <p id="prompt-settings-help">Choose a deck and timing, and preview a question privately. <strong>Apply to room</strong> shares questions with both players. Answer aloud or skip any.</p>
+      <p id="prompt-settings-help">Choose a deck and when to show questions. Only you see this preview.</p>
       <label for="prompt-deck">Question deck</label>
       <select id="prompt-deck">
         <option value="off">Off</option>
@@ -197,7 +212,7 @@
         <option value="turn">Every turn</option>
         <option value="highlight">Captures and matches</option>
       </select>
-      <p id="prompt-frequency-help" class="prompt-field-note">The capture and match setting only applies in games with those moves.</p>
+      <p id="prompt-frequency-help" class="prompt-field-note" role="status" hidden></p>
       <section class="prompt-example" id="prompt-example" aria-labelledby="prompt-example-title" hidden>
         <h3 id="prompt-example-title">Example question</h3>
         <p id="prompt-example-text"></p>
@@ -205,10 +220,9 @@
       <div id="custom-prompt-field" hidden>
         <label for="custom-prompts">Your questions</label>
         <textarea id="custom-prompts" rows="4" maxlength="1932" aria-describedby="custom-prompt-help"></textarea>
-        <p id="custom-prompt-help" class="prompt-field-note">One question per line, up to 12. Keep each under 160 characters.</p>
+        <p id="custom-prompt-help" class="prompt-field-note">Write up to 12 questions, one per line. Each can have up to 160 characters.</p>
         <section class="prompt-deck-library" aria-labelledby="saved-prompt-decks-title">
           <h3 id="saved-prompt-decks-title">Saved decks</h3>
-          <p id="prompt-decks-storage" class="prompt-field-note">Saved in this browser.</p>
           <div id="saved-prompt-deck-picker" hidden>
             <label for="saved-prompt-deck">Saved deck</label>
             <select id="saved-prompt-deck"></select>
@@ -226,25 +240,27 @@
           </div>
           <label for="prompt-deck-name">Deck name</label>
           <input id="prompt-deck-name" type="text" maxlength="64" autocomplete="off" aria-describedby="prompt-decks-storage">
+          <p id="prompt-decks-storage" class="prompt-field-note">Save a copy in this browser to use again.</p>
           <div class="prompt-deck-actions">
-            <button class="action-button quiet-button" type="button" id="save-prompt-deck">Save deck</button>
+            <button class="action-button quiet-button" type="button" id="save-prompt-deck" aria-describedby="prompt-decks-storage">Save deck</button>
             <button class="action-button quiet-button" type="button" id="new-prompt-deck" hidden>Save as new</button>
           </div>
           <div class="prompt-deck-actions prompt-deck-transfer-actions">
             <button class="action-button quiet-button" type="button" id="import-prompt-decks">Import decks</button>
-            <button class="action-button quiet-button" type="button" id="export-prompt-decks" disabled>Export decks</button>
+            <button class="action-button quiet-button" type="button" id="export-prompt-decks" aria-describedby="prompt-export-note" disabled>Export all decks</button>
             <input id="prompt-deck-import-file" type="file" accept=".json,application/json" aria-label="Choose a saved deck JSON file" hidden>
           </div>
+          <p class="prompt-field-note" id="prompt-export-note">The file includes all saved deck names and questions.</p>
           <p id="prompt-decks-status" class="prompt-field-note prompt-deck-status" role="status"></p>
-          <p class="prompt-field-note prompt-deck-share-note">Use <strong>Apply to room</strong> to share the editor’s questions in this room.</p>
         </section>
       </div>
       <p class="picker-error" id="prompt-settings-error" role="status" hidden></p>
+      <p class="prompt-deck-share-note" id="prompt-share-note" role="status"></p>
       <div class="prompt-settings-actions">
         <button class="action-button quiet-button" id="prompt-draw" type="button" hidden>Show a prompt</button>
         <div class="picker-actions">
           <button class="action-button quiet-button" id="close-prompts" type="button">Cancel</button>
-          <button class="action-button primary-button" id="save-prompts" type="submit">Apply to room</button>
+          <button class="action-button primary-button" id="save-prompts" type="submit" aria-describedby="prompt-share-note">Apply to room</button>
         </div>
       </div>
     </form>

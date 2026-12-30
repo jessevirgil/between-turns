@@ -174,9 +174,9 @@ export const gameGuides = {
   "would-you-rather": {
     goal: "Find out what you each like. There’s no right answer.",
     steps: [
-      "Pick an answer or tap “Pass.” Your choices stay hidden until you’ve both picked or passed.",
-      "Tap “Next question” to move on. Either player can also skip a question.",
+      "Pick an answer or tap “I’ll pass” to let your partner answer. Choices stay hidden until you’ve both picked or passed.",
+      "After you both choose or pass, tap “Next question.” Tap “Skip for both” to move on right away.",
     ],
-    end: "You’re done after five questions. Tap “Finish round” after the last one, or skip it to finish. There’s no score.",
+    end: "There are five questions and no score. On the last one, tap “Finish round” or “Skip for both.”",
   },
 };

@@ -221,8 +221,9 @@ button:disabled {
   font-weight: 600;
 }
 
+.hero-note + .hero-note { margin-top: 5px; }
+.hero-note svg, .note-check { flex: 0 0 16px; text-align: center; color: var(--action); }
 .note-check {
-  color: var(--action);
   font-size: 0.96rem;
 }
 

@@ -233,7 +233,7 @@ function setupMancala({ board, move }) {
     });
     if (!last) return '';
     const origin = last.player === 0 ? last.index + 1 : 13 - last.index;
-    return seatLabel(last.player) + ' sowed seeds from pit ' + origin
+    return seatLabel(last.player) + ' moved seeds from pit ' + origin
       + (last.collected ? ' and collected ' + last.collected + ' seeds.' : '.');
   };
 }
@@ -321,9 +321,9 @@ export const gameClients = {
   },
   mancala: {
     title: 'Mancala',
-    kind: 'Take turns · Sow and collect',
-    rules: 'Sow seeds around the board. Land in your store to play again. Collect the most seeds to win.',
-    controls: 'Choose a pit on your side to sow its seeds.',
+    kind: 'Take turns · Collect seeds',
+    rules: 'Collect the most seeds in your store to win. Land there to play again.',
+    controls: 'Tap a pit with seeds on your side.',
     setup: setupMancala,
   },
   'meadow-trail': {

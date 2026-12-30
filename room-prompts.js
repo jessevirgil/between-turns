@@ -1,6 +1,7 @@
 import { normalizePromptQuestions, parsePromptQuestions, PROMPT_QUESTION_ERROR } from './prompt-questions.js';
 import { MAX_DECK_FILE_BYTES, MAX_DECK_NAME, exportPromptDecks, importPromptDecks } from './prompt-deck-transfer.js';
 import { PROMPT_DECKS } from './prompt-decks.js';
+import { promptTiming } from './room-guidance.js';
 
 const get = (id) => document.getElementById(id);
 const DECKS_STORAGE_KEY = 'sbs-custom-prompt-decks:v1';
@@ -108,7 +109,7 @@ function setupDeckLibrary(custom) {
     if (importButton.textContent !== importLabel) importButton.textContent = importLabel;
     const deleteLabel = durable ? 'Delete from this browser' : 'Remove from this page';
     if (confirmDelete.textContent !== deleteLabel) confirmDelete.textContent = deleteLabel;
-    const note = durable ? 'Saved in this browser.' : 'Browser storage is unavailable. Decks saved here are temporary for this page.';
+    const note = durable ? 'Save a copy in this browser to use again.' : 'Browser storage is unavailable. Decks saved here are temporary for this page.';
     if (storageNote.textContent !== note) storageNote.textContent = note;
   }
 
@@ -328,6 +329,9 @@ export function setupPrompts(send) {
   const deck = get('prompt-deck');
   const frequency = get('prompt-frequency');
   const frequencyHelp = get('prompt-frequency-help');
+  const timingNotice = get('timing-notice');
+  const changeTiming = get('change-timing');
+  const shareNote = get('prompt-share-note');
   const customField = get('custom-prompt-field');
   const custom = get('custom-prompts');
   const example = get('prompt-example');
@@ -346,6 +350,7 @@ export function setupPrompts(send) {
   let usable = false;
   let pending = false;
   let inLobby = false;
+  let currentGame;
   let launchControl;
   let focusQuestionOnClose = false;
 
@@ -362,12 +367,27 @@ export function setupPrompts(send) {
     example.hidden = !sample;
     setText(exampleText, sample);
 
-    const showFrequencyHelp = active && frequency.value === 'highlight';
-    frequencyHelp.hidden = !showFrequencyHelp;
-    if (showFrequencyHelp) frequency.setAttribute('aria-describedby', frequencyHelp.id);
+    const timing = promptTiming(currentGame, frequency.value);
+    setText(frequency.querySelector('[value="three-turns"]'), timing.three);
+    setText(frequency.querySelector('[value="turn"]'), timing.each);
+    setText(frequencyHelp, timing.warning || timing.help);
+    frequencyHelp.hidden = !active || !frequencyHelp.textContent;
+    if (!frequencyHelp.hidden) frequency.setAttribute('aria-describedby', frequencyHelp.id);
     else frequency.removeAttribute('aria-describedby');
     frequency.disabled = !editable || !active;
     customField.hidden = deck.value !== 'custom';
+    let sharing = 'Both players will see each question when it appears.';
+    if (deck.value === 'custom') {
+      sharing = 'Applying this deck lets both players read every question in settings.';
+    } else if (!active) {
+      sharing = preferences?.custom.length
+        ? 'New prompts will stop. Both players can still read the shared list.'
+        : 'New prompts will stop for both players.';
+    } else if (preferences?.custom.length) {
+      sharing = 'Both players can still read the custom questions shared in this room.';
+    }
+    shareNote.dataset.shared = String(deck.value === 'custom' || Boolean(preferences?.custom.length));
+    setText(shareNote, sharing);
     custom.disabled = !editable;
     deck.disabled = !editable;
     save.disabled = !usable || !editable;
@@ -390,17 +410,23 @@ export function setupPrompts(send) {
     if (!target.closest('[hidden]')) target.focus({ preventScroll: true });
   }
 
-  function render(prompt, canUse, isLobby) {
+  function render(prompt, canUse, game) {
     preferences = prompt;
     usable = canUse;
-    inLobby = isLobby;
+    currentGame = game;
+    inLobby = game === null;
     opener.hidden = inLobby;
     lobbyPanel.hidden = !inLobby;
     opener.disabled = !usable;
     lobbyOpener.disabled = !usable;
     const active = Boolean(prompt && prompt.deck !== 'off');
     opener.dataset.enabled = String(active);
-    opener.setAttribute('aria-label', active ? 'Conversation prompts, on' : 'Conversation prompts, off');
+    setText(opener, active ? 'Conversation prompts · On' : 'Conversation prompts · Off');
+    const warning = active ? promptTiming(game, prompt.frequency).warning : '';
+    timingNotice.hidden = !warning;
+    setText(get('timing-notice-text'), warning);
+    changeTiming.disabled = !usable;
+    setText(changeTiming, game === 'prompt-wheel' ? 'Prompt settings' : 'Change timing');
     const text = prompt?.question ?? '';
     if (question.textContent !== text) {
       clearError(cardError);
@@ -444,11 +470,13 @@ export function setupPrompts(send) {
     clearError(lobbyError);
     renderSettings();
     dialog.showModal();
-    deck.focus();
+    if (launchControl === changeTiming && !frequency.disabled) frequency.focus();
+    else deck.focus();
   }
 
   opener.addEventListener('click', openSettings);
   lobbyOpener.addEventListener('click', openSettings);
+  changeTiming.addEventListener('click', openSettings);
   lobbyDraw.addEventListener('click', async () => {
     clearError(lobbyError);
     if (await send({ action: 'draw' })) question.focus();

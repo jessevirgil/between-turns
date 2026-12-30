@@ -6,6 +6,7 @@ import { gameClients as conversationGames } from "./extra-conversation-client.js
 import { gameClients as sessionGames } from "./extra-session-client.js";
 import { setupPrompts } from "./room-prompts.js";
 import { gameGuides } from "./game-guides.js";
+import { restartWarning } from "./room-guidance.js";
 
 const games = {
   "tic-tac-toe": {
@@ -67,6 +68,8 @@ const roomElement = get("room");
 const board = get("game-board");
 const howToPlay = get("how-to-play");
 const resetButton = get("new-round");
+const restartDialog = get("restart-dialog");
+const invitePanel = get("invite-panel");
 const changeGameButton = get("change-game");
 const chooseGameButton = get("choose-game");
 const choosePanel = get("choose-panel");
@@ -311,6 +314,7 @@ function showNotice(title, detail, retry = false) {
   stopped = true;
   refreshBoard?.dispose?.();
   gamePicker.close();
+  restartDialog.close();
   prompts.close();
   changeGameButton.hidden = true;
   roomElement.hidden = true;
@@ -344,15 +348,15 @@ async function request(path = "", data) {
 
 function roomClosed(error, joining = false) {
   if (error.status === 404 || error.status === 410) {
-    showNotice("This room is closed", "Ask the other player for a fresh invite or create a new room.");
+    showNotice("This room is closed", "Ask the person who invited you for a new link.");
     return true;
   }
   if ([401, 403].includes(error.status)) {
-    showNotice("Your seat is unavailable", "Reopen the invite in the tab where you joined or create a new room.");
+    showNotice("Your seat is unavailable", "Go back to the tab where you joined, or ask for a new link.");
     return true;
   }
   if (joining && error.status === 409) {
-    showNotice("This room is full", "Two players have already joined. Create a new room to play together.");
+    showNotice("This room is full", "Already joined? Go back to your original tab. Otherwise, ask for a new link.");
     return true;
   }
   return false;
@@ -363,6 +367,8 @@ function receiveRoom(incoming, requestedFrom = room) {
   if (room && (incoming.version < room.version || (incoming.version === room.version && requestedFrom !== room))) return;
   const initial = !room;
   const previousGame = room?.game;
+  // Never let confirmation for an old board apply to a newer one.
+  if (restartDialog.open && room.version !== incoming.version) restartDialog.close();
   room = incoming;
   connected = true;
 
@@ -384,8 +390,6 @@ function receiveRoom(incoming, requestedFrom = room) {
     changeGameButton.hidden = !game;
     choosePanel.hidden = Boolean(game);
     roomLayout.dataset.lobby = !game;
-    setText(get("invite-detail"), game ? "Share this room link with the other player."
-      : "Share this room link with the other player. It stays the same when you switch games.");
     if (!initial && game) {
       showActionError();
       setText(get("game-change-status"), "Now playing " + game.title + ".");
@@ -402,6 +406,45 @@ function receiveRoom(incoming, requestedFrom = room) {
 
 function bothReady() {
   return connected && room.players === 2 && room.online.every(Boolean);
+}
+
+function copyButtonText() {
+  return room.players === 2 ? "Copy room link" : "Copy invite link";
+}
+
+function renderInvitation() {
+  // A seat stays reserved during reconnects. Promote game choice only once.
+  if (room.players === 2 && invitePanel.classList.contains("lobby-primary")) {
+    invitePanel.classList.replace("lobby-primary", "lobby-secondary");
+    choosePanel.classList.replace("lobby-secondary", "lobby-primary");
+    copyButton.classList.replace("primary-button", "quiet-button");
+    chooseGameButton.classList.replace("quiet-button", "primary-button");
+    if (!room.game) {
+      const focused = document.activeElement;
+      choosePanel.prepend(invitePanel.querySelector(".invite-motif"));
+      roomLayout.insertBefore(choosePanel, invitePanel.parentElement);
+      if (focused === chooseGameButton) focused.focus({ preventScroll: true });
+    }
+    setText(get("invite-title"), "Room link");
+    setText(get("invite-detail"), "You can switch games without sending a new invite.");
+    if (!copyTimer) setText(copyLabel, copyButtonText());
+  }
+  get("call-note").hidden = Boolean(room.game && room.players === 2);
+  if (room.game) return;
+  let title = "Start playing";
+  let help = "Choose a game now or wait for the other player to join.";
+  if (!connected) {
+    title = "Reconnecting…";
+    help = "You can pick a game when you’re back online.";
+  } else if (bothReady()) {
+    title = "You’re both here";
+    help = "Either of you can pick the first game.";
+  } else if (room.players === 2) {
+    title = "Waiting for your partner";
+    help = "You can pick a game while they reconnect.";
+  }
+  setText(get("choose-title"), title);
+  setText(get("choose-help"), help);
 }
 
 function playerTurnStatus(game, state) {
@@ -434,6 +477,7 @@ function playerTurnStatus(game, state) {
 
 function renderRoom(previousGame) {
   if (!room || stopped) return;
+  renderInvitation();
   const game = games[room.game];
   const state = room.state;
   if (game) {
@@ -444,15 +488,11 @@ function renderRoom(previousGame) {
     setText(get("status-title"), title);
     setText(get("status-detail"), detail);
     resetButton.disabled = !bothReady() || sending;
+    if (restartDialog.open && !bothReady()) restartDialog.close();
     const canMove = bothReady() && !state.result && (game.freePlay || state.turn === room.player) && !sending;
     const lastMove = refreshBoard(state, canMove, room) || "";
     latestIndicator.hidden = !lastMove;
     setText(lastMoveStatus, lastMove);
-  } else {
-    const help = bothReady()
-      ? "You’re both here. Either player can pick the first game."
-      : "Choose a game now or wait for the other player to join.";
-    setText(get("choose-help"), help);
   }
 
   for (let index = 0; index < 2; index++) {
@@ -470,7 +510,7 @@ function renderRoom(previousGame) {
 
   changeGameButton.disabled = !connected || sending;
   chooseGameButton.disabled = !connected || sending;
-  prompts.render(room.prompts, connected && !sending, room.game === null);
+  prompts.render(room.prompts, connected && !sending, room.game);
   if (gamePicker.open) renderPicker(previousGame);
 }
 
@@ -567,7 +607,7 @@ function renderPicker(previousGame) {
   cancelSwitchButton.disabled = sending;
   setText(get("game-picker-title"), currentGame ? "Change game" : "Pick a game");
   setText(get("game-picker-help"), currentGame
-    ? "Switching starts a fresh game for both players in this room. The invite link stays the same."
+    ? "Switching games clears this round for both of you. Your room link stays the same."
     : "The game you choose opens in this room for both players.");
   const buttonLabel = currentGame ? "Switch game" : "Start game";
   const pendingLabel = currentGame ? "Switching…" : "Starting…";
@@ -600,7 +640,19 @@ async function join() {
   }
 }
 
-resetButton.addEventListener("click", () => sendAction("reset"));
+resetButton.addEventListener("click", () => {
+  const warning = restartWarning(room.game, room.state);
+  if (!warning) return sendAction("reset");
+  setText(get("restart-detail"), warning);
+  restartDialog.showModal();
+});
+get("keep-playing").addEventListener("click", () => restartDialog.close());
+get("confirm-restart").addEventListener("click", async () => {
+  if (!restartDialog.open) return;
+  restartDialog.close();
+  await sendAction("reset");
+  if (document.activeElement === document.body && !stopped) resetButton.focus({ preventScroll: true });
+});
 get("retry").addEventListener("click", () => window.location.reload());
 
 function openPicker(opener) {
@@ -651,10 +703,11 @@ copyButton.addEventListener("click", async () => {
     await navigator.clipboard.writeText(inviteLink.value);
     get("share-fallback").hidden = true;
     setText(copyLabel, "Link copied");
-    setText(copyFeedback, "Invite link copied.");
+    setText(copyFeedback, "Room link copied.");
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => {
-      setText(copyLabel, "Copy invite link");
+      copyTimer = undefined;
+      setText(copyLabel, copyButtonText());
       setText(copyFeedback, "");
     }, 2400);
   } catch {

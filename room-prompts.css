@@ -5,7 +5,7 @@
   gap: 8px;
 }
 .room-actions { justify-content: flex-end; }
-.room-actions button { white-space: nowrap; }
+.room-actions button { max-width: 100%; white-space: normal; }
 .quiet-button[data-enabled="true"] { border-color: #98ae8f; background: #e8f0e2; }
 
 .lobby-prompt-panel {
@@ -33,11 +33,26 @@
   border-radius: 12px;
   background: #edf2e5;
 }
-.prompt-card h2 { color: var(--muted); font-size: .81rem; font-weight: 750; }
+.prompt-card h2 { color: var(--muted); font-size: .875rem; font-weight: 750; }
+.prompt-card > div:first-child { min-width: 0; }
 #prompt-question { font-size: 1rem; font-weight: 630; overflow-wrap: anywhere; }
-.prompt-card-actions { flex: 0 0 auto; }
-.prompt-card-actions button { min-height: 38px; padding: 7px 11px; }
+#prompt-choice { margin-top: 3px; font-size: .875rem; color: #405744; }
+.prompt-card-actions { flex: 0 0 auto; max-width: 100%; }
+.prompt-card-actions button { padding: 7px 11px; }
 #prompt-card-error { margin: 4px 0 0; }
+
+.timing-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border: 1px solid #e2d9c2;
+  border-radius: 12px;
+  background: #fbf4e3;
+}
+.timing-notice p { flex: 1 1 20rem; font-size: .93rem; }
 
 .prompt-settings { width: min(490px, calc(100% - 28px)); }
 .prompt-settings label { display: block; margin: 13px 0 4px; font-size: .875rem; font-weight: 750; }
@@ -52,7 +67,17 @@
   font: inherit;
 }
 .prompt-settings textarea { resize: vertical; }
-.prompt-field-note { margin: 4px 0 0; color: var(--muted); font-size: .85rem; }
+.prompt-settings select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M3 6l5 5 5-5' stroke='%2321392e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+}
+@media (forced-colors: active) {
+  .prompt-settings select { appearance: auto; background-image: none; }
+}
+.prompt-field-note { margin: 4px 0 0; color: var(--muted); font-size: .875rem; }
 .prompt-example {
   margin-top: 12px;
   padding: 10px 12px;
@@ -78,7 +103,7 @@
 .prompt-deck-library h3 { margin: 0; color: var(--ink); font-size: .97rem; }
 .prompt-deck-library label { margin-top: 10px; }
 .prompt-deck-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
-.prompt-deck-actions .action-button { min-height: 40px; padding: 7px 10px; font-size: .85rem; }
+.prompt-deck-actions .action-button { min-height: 40px; padding: 7px 10px; font-size: .875rem; }
 .prompt-deck-transfer-actions { margin-top: 12px; padding-top: 9px; border-top: 1px solid #d5decd; }
 .prompt-deck-delete {
   border: 0;
@@ -110,7 +135,19 @@
 .prompt-deck-status { overflow-wrap: anywhere; }
 .prompt-deck-status[data-error="true"] { color: #852f27; }
 .prompt-deck-status:empty { margin: 0; }
-.prompt-deck-share-note { margin-top: 9px; }
+.prompt-deck-share-note {
+  color: #405744;
+  margin-top: 14px;
+  font-size: .9rem;
+  text-wrap: pretty;
+}
+.prompt-deck-share-note[data-shared="true"] {
+  color: var(--ink);
+  background: #fbf4e3;
+  border-left: 3px solid #dbac54;
+  border-radius: 4px;
+  padding: 9px 12px;
+}
 
 #game-search { margin-top: 12px; }
 #game-search-empty { margin: 0 0 13px; color: var(--muted); font-size: .9rem; }
@@ -121,12 +158,24 @@
 
 @media (max-width: 465px) {
   .room-actions { justify-content: flex-start; }
-  .room-actions .action-button { min-height: 44px; padding-inline: 11px; font-size: .84rem; }
+  .room-actions .action-button { min-height: 44px; padding-inline: 11px; font-size: .875rem; }
   .prompt-card { padding: 10px 12px; }
   .lobby-prompt-panel { padding: 16px; }
   #lobby-prompt-help { margin-bottom: 8px; }
 }
 
-@media (max-width: 350px) {
+@media (max-width: 360px) {
+  .room-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: stretch;
+  }
+  .room-heading .room-actions .action-button {
+    justify-self: stretch;
+    padding: 6px 9px;
+    text-wrap: balance;
+  }
   .lobby-prompt-panel { padding: 14px; }
+  .prompt-settings-actions .picker-actions { width: 100%; }
+  .prompt-settings-actions .picker-actions button { padding-inline: 10px; }
 }

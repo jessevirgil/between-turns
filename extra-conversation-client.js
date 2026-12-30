@@ -171,7 +171,7 @@ function setupFish({ board, move }) {
     scoreboard.append(group);
     return { label, value, ranks };
   });
-  const heading = element('h3', 'cv-heading', 'Ask for a rank in your hand');
+  const heading = element('h3', 'cv-heading', 'Your cards');
   const hand = element('div', 'cv-card-row cv-fish-hand');
   const renderHand = interactiveList(hand);
   const info = element('p', 'cv-note');
@@ -225,8 +225,8 @@ function setupChoices({ board, move }) {
   compare.append(...votes);
   details.append(status, compare);
   const footer = element('div', 'cv-toolbar');
-  const pass = button('Pass');
-  const skip = button('Skip question');
+  const pass = button('I’ll pass');
+  const skip = button('Skip for both');
   const next = button('Next question', 'action-button primary-button');
   pass.addEventListener('click', () => move({ action: 'vote', choice: 'pass' }));
   skip.addEventListener('click', () => move({ action: 'skip' }));
@@ -247,8 +247,9 @@ function setupChoices({ board, move }) {
     compare.hidden = !revealed;
     status.hidden = finished || revealed;
     if (!status.hidden) {
-      text(status, voted ? 'Your choice is in. Waiting for the other player.'
-        : state.otherReady ? 'The other player has chosen. Pick an option or pass.'
+      const waiting = state.ownVote === 'pass' ? 'You passed. Your partner can still answer.' : 'Your choice is in. Waiting for your partner.';
+      text(status, voted ? waiting
+        : state.otherReady ? 'Your partner is ready. You can choose or pass.'
           : 'Your choice stays private until you’ve both chosen or passed.');
     }
     if (revealed) {
@@ -333,15 +334,15 @@ export const gameClients = {
     title: 'Go Fish',
     kind: 'Take turns · Collect pairs',
     rules: 'Ask your partner for a matching card. Collect the most pairs to win.',
-    controls: 'Pick a rank in your hand to ask the other player.',
+    controls: 'Tap a card to ask for its match.',
     glyphs: ['1', '2'],
     setup: setupFish,
   },
   'would-you-rather': {
     title: 'Would You Rather',
     kind: 'Play together · Compare choices',
-    rules: 'Pick an option or pass. Both answers stay private until you’ve each had a turn to choose. Either player can skip a question.',
-    controls: 'Read the two options and choose, pass, or skip.',
+    rules: 'Pick the one you’d rather do. There’s no right answer.',
+    controls: 'You can pass and let your partner answer.',
     glyphs: ['1', '2'],
     freePlay: true,
     cooperative: true,
