@@ -1,8 +1,17 @@
 import { normalizePromptQuestions, parsePromptQuestions, PROMPT_QUESTION_ERROR } from './prompt-questions.js';
+import { MAX_DECK_FILE_BYTES, MAX_DECK_NAME, exportPromptDecks, importPromptDecks } from './prompt-deck-transfer.js';
 
 const get = (id) => document.getElementById(id);
 const DECKS_STORAGE_KEY = 'sbs-custom-prompt-decks:v1';
-const MAX_DECK_NAME = 64;
+const DECK_EXPORT_FILENAME = 'side-by-side-prompt-decks.json';
+
+function createDeckId() {
+  return globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+}
+
+function deckCount(count) {
+  return count + (count === 1 ? ' deck' : ' decks');
+}
 
 function setupDeckLibrary(custom) {
   const picker = get('saved-prompt-deck');
@@ -18,11 +27,15 @@ function setupDeckLibrary(custom) {
   const confirmDelete = get('confirm-delete-prompt-deck');
   const storageNote = get('prompt-decks-storage');
   const status = get('prompt-decks-status');
+  const exportButton = get('export-prompt-decks');
+  const importButton = get('import-prompt-decks');
+  const importFile = get('prompt-deck-import-file');
   let decks = [];
   let editingId = '';
   let deletingId = '';
   let durable = true;
   let pending = false;
+  let importing = false;
 
   function report(message = '', error = false) {
     status.dataset.error = String(error);
@@ -68,20 +81,25 @@ function setupDeckLibrary(custom) {
 
   function render(isPending = pending) {
     pending = isPending;
+    const busy = pending || importing;
     const available = Boolean(picker.value);
     pickerField.hidden = !decks.length;
-    picker.disabled = pending;
-    title.disabled = pending;
-    load.disabled = pending || !available;
-    remove.disabled = pending || !available || Boolean(deletingId);
-    save.disabled = pending;
-    saveAsNew.disabled = pending;
+    picker.disabled = busy;
+    title.disabled = busy;
+    load.disabled = busy || !available;
+    remove.disabled = busy || !available || Boolean(deletingId);
+    save.disabled = busy;
+    saveAsNew.disabled = busy;
     saveAsNew.hidden = !editingId;
     const label = editingId ? 'Update deck' : 'Save deck';
     if (save.textContent !== label) save.textContent = label;
     confirmation.hidden = !deletingId;
-    keep.disabled = pending;
-    confirmDelete.disabled = pending;
+    keep.disabled = busy;
+    confirmDelete.disabled = busy;
+    exportButton.disabled = busy || !decks.length;
+    importButton.disabled = busy;
+    const importLabel = importing ? 'Reading file…' : 'Import decks';
+    if (importButton.textContent !== importLabel) importButton.textContent = importLabel;
     const deleteLabel = durable ? 'Delete from this browser' : 'Remove from this page';
     if (confirmDelete.textContent !== deleteLabel) confirmDelete.textContent = deleteLabel;
     const note = durable ? 'Saved in this browser.' : 'Browser storage is unavailable. Decks saved here are temporary for this page.';
@@ -108,7 +126,7 @@ function setupDeckLibrary(custom) {
   }
 
   function saveDeck() {
-    if (pending) return;
+    if (pending || importing) return;
     const name = title.value.trim();
     if (!name || name.length > MAX_DECK_NAME) {
       report('Enter a deck name of up to 64 characters.', true);
@@ -137,7 +155,7 @@ function setupDeckLibrary(custom) {
     }
 
     const updating = Boolean(editingId);
-    const id = editingId || (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+    const id = editingId || createDeckId();
     const saved = { id, name, questions };
     writeDecks(updating ? decks.map((deck) => deck.id === id ? saved : deck) : [...decks, saved]);
     editingId = id;
@@ -146,6 +164,79 @@ function setupDeckLibrary(custom) {
     refreshPicker(id);
     report('“' + name + '” ' + (updating ? 'updated' : 'saved') + (durable ? ' in this browser.' : ' for this page only.'));
   }
+
+  exportButton.addEventListener('click', () => {
+    if (pending || importing) return;
+    readDecks();
+    refreshPicker();
+    if (!decks.length) {
+      report('Save or import at least one deck to export.', true);
+      return;
+    }
+
+    let url;
+    let link;
+    try {
+      const content = exportPromptDecks(decks);
+      url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+      link = document.createElement('a');
+      link.href = url;
+      link.download = DECK_EXPORT_FILENAME;
+      link.hidden = true;
+      exportButton.after(link);
+      link.click();
+      report('Exported ' + deckCount(decks.length) + '.');
+    } catch {
+      report('Could not download the saved decks. Try exporting again.', true);
+    } finally {
+      link?.remove();
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  });
+
+  importButton.addEventListener('click', () => importFile.click());
+  importFile.addEventListener('change', async () => {
+    const file = importFile.files[0];
+    importFile.value = '';
+    if (!file || pending || importing) return;
+    if (file.size > MAX_DECK_FILE_BYTES) {
+      const maxMegabytes = MAX_DECK_FILE_BYTES / (1024 * 1024);
+      report('Choose a JSON file up to ' + maxMegabytes + ' MB.', true);
+      return;
+    }
+
+    const restoreFocus = document.activeElement === importButton;
+    importing = true;
+    report('Reading deck file…');
+    render();
+    try {
+      let text;
+      try {
+        text = await file.text();
+      } catch {
+        report('Could not read the deck file. Try choosing it again.', true);
+        return;
+      }
+
+      readDecks();
+      const result = importPromptDecks(text, decks, createDeckId);
+      if (result.added) writeDecks(result.decks);
+      const message = [result.added
+        ? 'Imported ' + deckCount(result.added) + (durable ? '.' : ' for this page only.')
+        : 'No new decks imported.'];
+      if (result.renamed) message.push('Renamed ' + deckCount(result.renamed) + ' to keep decks with the same name.');
+      if (result.skipped) message.push('Skipped ' + result.skipped + (result.skipped === 1 ? ' duplicate.' : ' duplicates.'));
+      report(message.join(' '));
+    } catch (error) {
+      report(error instanceof Error ? error.message : 'Could not import the saved decks.', true);
+    } finally {
+      importing = false;
+      refreshPicker();
+      if (restoreFocus && document.activeElement === document.body && importButton.closest('dialog')?.open && !importButton.disabled) {
+        importButton.focus({ preventScroll: true });
+      }
+    }
+  });
 
   picker.addEventListener('change', () => {
     deletingId = '';

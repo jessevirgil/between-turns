@@ -1,8 +1,10 @@
 # Side by Side
 
-A browser game room for two people. Use **Pick a game** to open the game picker, or **Create a room** to share the invite first. Either player can pick a game in the room or use **Change game** to start a different one. Seats are remembered when a player reloads their tab.
+A browser game room for two people. Use **Create a room** to share the invite first, or **Pick a game** to open the game picker. Either player can pick a game in the room or use **Change game** to start a different one. Seats are remembered when a player reloads their tab.
 
 The optional **Prompts** menu applies across games. Either player can pick a built-in deck or enter up to 12 custom questions, choose when they appear, and skip a question. Save named custom decks in your browser to reuse them in other rooms. Applying a deck shares its questions with the current room. Answers are spoken by the players.
+
+Under **Custom prompts**, use **Export decks** to download saved deck names and questions as a JSON file. In another browser, use **Import decks** to add the file to that browser’s library. Import keeps the saved decks that are already there.
 
 ## Run locally
 

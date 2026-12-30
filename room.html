@@ -192,6 +192,11 @@
             <button class="action-button quiet-button" type="button" id="save-prompt-deck">Save deck</button>
             <button class="action-button quiet-button" type="button" id="new-prompt-deck" hidden>Save as new</button>
           </div>
+          <div class="prompt-deck-actions prompt-deck-transfer-actions">
+            <button class="action-button quiet-button" type="button" id="import-prompt-decks">Import decks</button>
+            <button class="action-button quiet-button" type="button" id="export-prompt-decks" disabled>Export decks</button>
+            <input id="prompt-deck-import-file" type="file" accept=".json,application/json" aria-label="Choose a saved deck JSON file" hidden>
+          </div>
           <p id="prompt-decks-status" class="prompt-field-note prompt-deck-status" role="status"></p>
           <p class="prompt-field-note prompt-deck-share-note">Use <strong>Apply to room</strong> to share the editor’s questions in this room.</p>
         </section>
