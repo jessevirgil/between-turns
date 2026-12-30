@@ -54,7 +54,7 @@ function page(t, path, html) {
   return { window, doc, find, all, set, refresh: async () => { await poll(); await settle(); } };
 }
 
-async function session(t, game) {
+async function createRoom(t, game) {
   const { DB, database } = localDatabase();
   t.after(() => database.close());
   const handler = createHandler(new Map());
@@ -63,22 +63,117 @@ async function session(t, game) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game }),
   });
   const { id, token } = await response.json();
-  async function open(seat) {
-    const tab = page(t, '/room/' + id, read('room.html'));
-    const w = tab.window;
-    w.fetch = fetch;
-    if (seat) w.sessionStorage.setItem('sbs-room:' + id, seat);
-    w.eval(bundle);
-    await settle();
-    assert.equal(tab.find('#room').hidden, false);
-    return tab;
-  }
-  const a = await open(token);
-  const b = await open();
-  await a.refresh();
   const saved = () => JSON.parse(database.prepare('SELECT payload FROM rooms WHERE id = ?').get(id).payload);
-  return { a, b, saved, fetch };
+  return { id, token, fetch, saved };
 }
+
+// Share only persistent site data between visits. Each open gets a fresh tab
+// with empty session storage and history, just like following the invite again.
+async function visit(t, { id, fetch }, { seat, storage = {}, blocked = false } = {}) {
+  const tab = page(t, '/room/' + id, read('room.html'));
+  const w = tab.window;
+  w.TextEncoder = TextEncoder;
+  Object.defineProperty(w.crypto, 'subtle', { value: crypto.subtle });
+  if (blocked) {
+    Object.defineProperty(w, 'localStorage', { get() { throw new Error('Blocked'); } });
+  } else {
+    for (const [name, value] of Object.entries(storage)) w.localStorage.setItem(name, value);
+  }
+  const joined = Promise.withResolvers();
+  w.fetch = async (path, init) => {
+    const response = await fetch(path, init);
+    if (path.endsWith('/join')) joined.resolve(JSON.parse(init.body));
+    return response;
+  };
+  if (seat) w.sessionStorage.setItem('sbs-room:' + id, seat);
+  w.eval(bundle);
+  tab.credentials = await joined.promise;
+  await settle();
+  tab.close = () => {
+    const data = { ...w.localStorage };
+    w.close();
+    return data;
+  };
+  return tab;
+}
+
+async function session(t, game) {
+  const site = await createRoom(t, game);
+  const a = await visit(t, site, { seat: site.token });
+  const b = await visit(t, site);
+  for (const tab of [a, b]) assert.equal(tab.find('#room').hidden, false);
+  await a.refresh();
+  return { a, b, ...site };
+}
+
+test('both players can close their tabs, reopen the original invite and continue the same turn', async t => {
+  const site = await session(t, 'tic-tac-toe');
+  const { a, b, id, saved } = site;
+  a.all('.tic-cell')[4].click();
+  await settle();
+  await b.refresh();
+  const before = saved();
+  assert.equal(before.state.turn, 1);
+  const profiles = [a.close(), b.close()];
+  const [host, guest] = await Promise.all(profiles.map(storage => visit(t, site, { storage })));
+  for (const [player, tab] of [host, guest].entries()) {
+    assert.equal(tab.credentials.token, undefined);
+    assert.match(tab.find('#player-name-' + player).textContent, /you/);
+    assert.equal(tab.window.sessionStorage.getItem('sbs-room:' + id), before.seats[player].token);
+    assert.equal(tab.find('#invite-link').value, origin + '/room/' + id);
+    assert.equal(tab.find('#seat-warning').hidden, true);
+    assert.match(tab.find('#invite-detail').textContent, /rejoin/);
+    assert.equal(tab.all('.tic-cell')[4].dataset.mark, '0');
+  }
+  assert.equal(saved().version, before.version);
+  assert.equal(guest.find('#status-title').textContent, 'Your turn');
+  guest.all('.tic-cell')[0].click();
+  await settle();
+  await host.refresh();
+  assert.equal(host.all('.tic-cell')[0].dataset.mark, '1');
+  assert.equal(host.find('#status-title').textContent, 'Your turn');
+
+  const stranger = await visit(t, site);
+  assert.equal(stranger.find('#room').hidden, true);
+  assert.equal(stranger.find('#notice-title').textContent, 'This room is full');
+  assert.match(stranger.find('#notice-detail').textContent, /same browser on the same device/);
+});
+
+test('reopening as host leaves the second seat free and never stores a room list or shares a browser identifier', async t => {
+  const first = await createRoom(t, null);
+  const host = await visit(t, first, { seat: first.token });
+  const storage = host.close();
+  assert.equal(Object.keys(storage).length, 1);
+  const serialized = JSON.stringify(storage);
+  for (const value of [first.id, first.token, host.credentials.rejoinKey]) {
+    assert.ok(value && !serialized.includes(value));
+  }
+  const reopened = await visit(t, first, { storage });
+  assert.equal(reopened.credentials.rejoinKey, host.credentials.rejoinKey);
+  assert.match(reopened.find('#player-name-0').textContent, /you/);
+  assert.equal(reopened.find('#player-connection-1').textContent, 'Seat open');
+  assert.equal(first.saved().seats[1], null);
+
+  const second = await createRoom(t, null);
+  const other = await visit(t, second, { storage });
+  assert.notEqual(other.credentials.rejoinKey, host.credentials.rejoinKey);
+  assert.deepEqual(other.close(), storage);
+  const guest = await visit(t, first);
+  assert.match(guest.find('#player-name-1').textContent, /you/);
+});
+
+test('blocked persistent storage still allows play and explains the tab limitation', async t => {
+  const site = await createRoom(t, null);
+  const host = await visit(t, site, { seat: site.token, blocked: true });
+  assert.equal(host.credentials.rejoinKey, undefined);
+  assert.equal(host.find('#seat-warning').hidden, false);
+  assert.equal(host.window.sessionStorage.getItem('sbs-room:' + site.id), site.token);
+  const guest = await visit(t, site);
+  await host.refresh();
+  assert.equal(host.find('#choose-game').disabled, false);
+  assert.doesNotMatch(host.find('#invite-detail').textContent, /rejoin/);
+  assert.equal(guest.find('#seat-warning').hidden, true);
+});
 
 function stroke(tab, n) {
   const canvas = tab.find('canvas[aria-label="Shared drawing"]');

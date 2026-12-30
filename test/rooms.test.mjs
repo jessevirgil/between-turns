@@ -38,6 +38,74 @@ async function pair(t, game) {
   return { ...site, post, move, view, path, version, seats };
 }
 
+test('a reserved seat can return after a disconnect, with the same private vote, until room expiry', async t => {
+  const { request, advance, path, seats, view, move, version } = await pair(t, 'would-you-rather');
+  const join = body => request(path + '/join', body);
+  const keys = ['a'.repeat(64), 'b'.repeat(64)];
+  for (const player of [0, 1]) {
+    const registered = await join({ token: seats[player], rejoinKey: keys[player] });
+    assert.equal(registered.canRejoin, true);
+    assert.equal(registered.room.version, version);
+    assert.ok(!JSON.stringify(registered).includes(keys[player]));
+  }
+  const vote = await move(1, { action: 'vote', choice: 'b' });
+  // Only the host remains, keeping the room open for more than two hours.
+  for (let i = 0; i < 3; i++) {
+    advance(60 * 60 * 1000);
+    const host = await view(0);
+    assert.deepEqual(host.online, [true, false]);
+    assert.equal(host.state.ownVote, null);
+    assert.equal(host.state.votes, null);
+    assert.equal(host.state.otherReady, true);
+    assert.ok(!JSON.stringify(host).includes(keys[1]));
+  }
+  assert.equal((await join({})).status, 409);
+  assert.equal((await join({ rejoinKey: 'c'.repeat(64) })).status, 409);
+  const returned = await join({ rejoinKey: keys[1] });
+  assert.equal(returned.token, seats[1]);
+  assert.equal(returned.room.player, 1);
+  assert.equal(returned.room.version, vote.room.version);
+  assert.equal(returned.room.state.ownVote, 'b');
+  assert.deepEqual((await view()).online, [true, true]);
+  advance(2 * 60 * 60 * 1000);
+  assert.equal((await join({ rejoinKey: keys[1] })).status, 410);
+});
+
+test('only join can use a recovery key and it cannot replace an existing tab’s other seat', async t => {
+  const { request, path, seats, version } = await pair(t, 'tic-tac-toe');
+  const join = body => request(path + '/join', body);
+  const rejoinKey = '9'.repeat(64);
+  await join({ token: seats[0], rejoinKey });
+  const legacy = await join({ token: seats[1], rejoinKey });
+  assert.equal(legacy.room.player, 1);
+  assert.equal(legacy.canRejoin, false);
+  assert.equal((await join({ rejoinKey })).room.player, 0);
+  assert.equal((await request(path, undefined, { token: rejoinKey })).status, 403);
+  assert.equal((await request(path + '/move', { rejoinKey, version, move: { index: 0 } })).status, 403);
+  const replacement = '8'.repeat(64);
+  assert.equal((await join({ token: seats[0], rejoinKey: replacement })).canRejoin, true);
+  assert.equal((await join({ rejoinKey })).status, 409);
+  assert.equal((await join({ rejoinKey: replacement })).room.player, 0);
+});
+
+test('duplicate opens by one guest claim a single seat, even when the join requests overlap', async t => {
+  const { request } = service(t);
+  const host = await request('', {});
+  const join = body => request('/' + host.id + '/join', body);
+  assert.equal((await join({ rejoinKey: 'bad' })).status, 400);
+  assert.equal((await join({ token: 'unrecognized' })).status, 403);
+  const rejoinKey = '7'.repeat(64);
+  const [first, second] = await Promise.all([join({ rejoinKey }), join({ rejoinKey })]);
+  for (const response of [first, second]) {
+    assert.equal(response.status, 200);
+    assert.equal(response.room.player, 1);
+    assert.equal(response.room.version, 1);
+    assert.equal(response.canRejoin, true);
+  }
+  assert.equal(first.token, second.token);
+  assert.notEqual(first.token, host.token);
+});
+
 test('simultaneous votes both count and no vote is exposed until both players answer', async t => {
   const { move, view, post, version } = await pair(t, 'would-you-rather');
   const vote = choice => ({ action: 'vote', choice });

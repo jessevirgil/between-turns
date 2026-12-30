@@ -775,10 +775,12 @@ dialog input {
   color: var(--ink);
 }
 
-.form-error {
+#join-help, .form-error {
   margin: 7px 0 0;
   font-size: 0.875rem;
 }
+
+#join-help { color: var(--muted); }
 
 .form-error:empty {
   display: none;

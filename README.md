@@ -4,7 +4,15 @@ A browser game room for two people. No account or download is needed. For voice 
 
 Use **Create a room** to share the invite first, or **Pick a game** to open the game picker. **Join a room** accepts an invite on its own or in a longer message. Once both players join, the lobby puts game choice first. Either player can use **Change game** without sending a new link.
 
-Keep the original tab open. Reloading it keeps your seat. The invite alone cannot reclaim a reserved seat, even when a player goes offline. If you lose the tab and cannot restore it, start a new room. Seat tokens stay out of the invite link. If session storage is blocked, the tab can use its own history entry instead.
+## Rejoining a room
+
+Closed a tab? Open the original invite in the same browser profile on the same device. Either player can return to their own seat while the room is open. The current game, turn and prompts carry on. Opening the invite twice in one profile returns to the same seat. To play both sides on one device, use separate browser profiles.
+
+Anyone with the link and access to that browser profile can return as you. Keep the tab open if the browser can’t save site data. Clearing site data or closing the last private window can prevent recovery. If you lose access to a reserved seat, create a new room. A link alone never takes over an occupied seat.
+
+The browser stores a random secret in local storage. It uses Web Crypto to derive a separate recovery key for each room. Only that room’s key is sent when joining. The server keeps it with the seat until room expiry. The browser secret stays on the device and the invite contains only the room ID. The tab still keeps its own seat token in session storage or, if blocked, its history entry.
+
+## Playing together
 
 Once you pick a game, open **How to play** below its title to see the goal, what to do, and how the game ends. Each player can read the guide independently. Switching games closes the guide and loads the new instructions.
 

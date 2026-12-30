@@ -8,6 +8,7 @@ import { setupPrompts } from "./room-prompts.js";
 import { gameGuides } from "./game-guides.js";
 import { restartWarning } from "./room-guidance.js";
 import { createEditQueue } from "./room-edits.js";
+import { rejoinKey } from "./room-seat.js";
 
 const games = {
   "tic-tac-toe": {
@@ -100,6 +101,7 @@ const endpoint = "/api/rooms/" + roomId;
 const storageKey = "sbs-room:" + roomId;
 let room;
 let token;
+let canRejoin = false;
 let refreshBoard;
 let connected = false;
 let sending = false;
@@ -360,11 +362,11 @@ function roomClosed(error, joining = false) {
     return true;
   }
   if ([401, 403].includes(error.status)) {
-    showNotice("Your seat is unavailable", "Go back to the tab where you joined, or ask for a new link.");
+    showNotice("Your seat is unavailable", "Open the invite in the same browser on the device you used to join. If that doesn’t work, ask for a new room.");
     return true;
   }
   if (joining && error.status === 409) {
-    showNotice("This room is full", "Already joined? Go back to your original tab. If it’s closed, ask for a new room link.");
+    showNotice("This room is full", "Already joined? Open the link in the same browser on the same device. If you cleared your site data, ask for a new room.");
     return true;
   }
   return false;
@@ -416,6 +418,7 @@ function receiveRoom(incoming, requestedFrom = room) {
   }
   if (initial) {
     inviteLink.value = window.location.origin + "/room/" + room.id;
+    get("seat-warning").hidden = canRejoin;
     notice.hidden = true;
     roomElement.hidden = false;
   }
@@ -453,7 +456,9 @@ function renderInvitation() {
       if (focused === chooseGameButton) focused.focus({ preventScroll: true });
     }
     setText(get("invite-title"), "Room link");
-    setText(get("invite-detail"), "You can switch games without sending a new invite.");
+    setText(get("invite-detail"), canRejoin
+      ? "This link works for every game. To rejoin, use the same browser and device."
+      : "You can switch games without sending a new invite.");
     if (!copyTimer) setText(copyLabel, copyButtonText());
   }
   get("call-note").hidden = Boolean(room.game && room.players === 2);
@@ -678,8 +683,12 @@ async function join() {
     try { if (history.state?.roomId === roomId) entry = history.state; } catch {}
     let savedToken = entry?.token;
     try { savedToken ??= sessionStorage.getItem(storageKey); } catch {}
-    const result = await request("/join", savedToken ? { token: savedToken } : {});
+    const credentials = savedToken ? { token: savedToken } : {};
+    const key = await rejoinKey(roomId);
+    if (key) credentials.rejoinKey = key;
+    const result = await request("/join", credentials);
     token = result.token;
+    canRejoin = result.canRejoin;
     try {
       sessionStorage.setItem(storageKey, token);
       if (entry) history.replaceState(null, "");

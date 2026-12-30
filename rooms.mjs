@@ -151,7 +151,17 @@ function useRoom(room, action, body, now) {
   let player = room.seats.findIndex((seat) => seat && seat.token === token);
   let changed = false;
 
+  // A tab's seat token takes precedence, including for rooms opened before
+  // browser recovery was available. Recovery keys are only accepted on join.
+  const rejoinKey = action === 'join' ? body.rejoinKey : undefined;
+  if (rejoinKey != null && (typeof rejoinKey !== 'string' || !/^[0-9a-f]{64}$/.test(rejoinKey))) {
+    throw new RequestError(400, 'This browser could not restore your seat.');
+  }
+  const remembered = rejoinKey ? room.seats.findIndex(seat => seat?.rejoinKey === rejoinKey) : -1;
+  if (player < 0) player = remembered;
+
   if (action === 'join' && player < 0) {
+    if (token) throw new RequestError(403, 'This seat is unavailable.');
     if (room.seats[1]) throw new RequestError(409, 'This room already has two players.');
     player = 1;
     room.seats[player] = { token: randomHex(24), seenAt: now };
@@ -195,6 +205,12 @@ function useRoom(room, action, body, now) {
   }
 
   const seat = room.seats[player];
+  // Bind only a newly claimed or authenticated seat. Never associate the same
+  // browser with both players if two older tabs already hold different seats.
+  if (rejoinKey && remembered < 0) {
+    seat.rejoinKey = rejoinKey;
+    changed = true;
+  }
   if (now - seat.seenAt >= PING_INTERVAL) {
     seat.seenAt = now;
     changed = true;
@@ -223,7 +239,12 @@ function useRoom(room, action, body, now) {
   }
 
   const view = playerView(room, player, now);
-  return { changed, data: action === 'join' ? { token: seat.token, room: view } : { room: view } };
+  const data = { room: view };
+  if (action === 'join') {
+    data.token = seat.token;
+    data.canRejoin = Boolean(rejoinKey && seat.rejoinKey === rejoinKey);
+  }
+  return { changed, data };
 }
 
 async function openRoom(db, id, action, body, now) {
