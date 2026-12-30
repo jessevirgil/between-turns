@@ -27,7 +27,7 @@
 
 .prompt-settings { width: min(490px, calc(100% - 28px)); }
 .prompt-settings label { display: block; margin: 13px 0 4px; font-size: .875rem; font-weight: 750; }
-.prompt-settings select, .prompt-settings textarea, #game-search {
+.prompt-settings select, .prompt-settings textarea, .prompt-settings input[type="text"], #game-search {
   width: 100%;
   min-height: 42px;
   padding: 8px 11px;
@@ -42,6 +42,47 @@
 .prompt-settings-actions { justify-content: space-between; margin-top: 16px; }
 .prompt-settings-actions .picker-actions { margin-left: auto; }
 #prompt-settings-error { margin: 10px 0 0; }
+
+.prompt-deck-library {
+  min-width: 0;
+  margin-top: 13px;
+  padding: 13px;
+  border: 1px solid #d5decd;
+  border-radius: 9px;
+  background: #f3f5ec;
+}
+
+.prompt-deck-library h3 { margin: 0; color: var(--ink); font-size: .97rem; }
+.prompt-deck-library label { margin-top: 10px; }
+.prompt-deck-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
+.prompt-deck-actions .action-button { min-height: 40px; padding: 7px 10px; font-size: .85rem; }
+.prompt-deck-delete {
+  border: 0;
+  border-radius: 6px;
+  min-height: 40px;
+  padding: 5px 8px;
+  color: #852f27;
+  background: transparent;
+  font-size: .85rem;
+  font-weight: 700;
+}
+.prompt-deck-delete:hover { text-decoration: underline; text-underline-offset: .15em; }
+.prompt-deck-delete:disabled { color: var(--muted); text-decoration: none; }
+.prompt-deck-confirm {
+  margin-top: 8px;
+  border: 1px solid #e6c2b8;
+  border-radius: 7px;
+  padding: 8px;
+  color: #703a2e;
+  background: #faf0e9;
+  font-size: .86rem;
+  overflow-wrap: anywhere;
+}
+.prompt-deck-danger:not(:disabled) { color: #852f27; border-color: #cc9b91; }
+.prompt-deck-status { overflow-wrap: anywhere; }
+.prompt-deck-status[data-error="true"] { color: #852f27; }
+.prompt-deck-status:empty { margin: 0; }
+.prompt-deck-share-note { margin-top: 9px; }
 
 #game-search { margin-top: 12px; }
 #game-search-empty { margin: 0 0 13px; color: var(--muted); font-size: .9rem; }

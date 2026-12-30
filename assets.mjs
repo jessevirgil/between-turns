@@ -6,6 +6,7 @@ export const ASSET_TYPES = new Map([
   ['/room.css', 'text/css; charset=utf-8'],
   ['/room.js', 'text/javascript; charset=utf-8'],
   ['/room-prompts.js', 'text/javascript; charset=utf-8'],
+  ['/prompt-questions.js', 'text/javascript; charset=utf-8'],
   ['/room-prompts.css', 'text/css; charset=utf-8'],
   ['/extra-word-client.js', 'text/javascript; charset=utf-8'],
   ['/extra-board-client.js', 'text/javascript; charset=utf-8'],

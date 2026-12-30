@@ -1,3 +1,5 @@
+import { normalizePromptQuestions, PROMPT_QUESTION_ERROR } from './prompt-questions.js';
+
 const DECKS = {
   'check-in': [
     'If today had a weather forecast, what would it be?',
@@ -34,9 +36,6 @@ const DECKS = {
 };
 
 const FREQUENCIES = ['three-turns', 'turn', 'highlight'];
-const MAX_CUSTOM = 12;
-const MAX_TEXT = 160;
-
 export function promptView(prompt) {
   return {
     deck: prompt?.deck ?? 'off',
@@ -65,12 +64,8 @@ export function configurePrompts(room, body) {
       return 'Choose a prompt deck.';
     }
     if (!FREQUENCIES.includes(frequency)) return 'Choose when prompts should appear.';
-    if (!Array.isArray(custom) || custom.length > MAX_CUSTOM || custom.some((question) =>
-      typeof question !== 'string' || question.length > MAX_TEXT || /[\r\n\x00-\x1f\x7f]/.test(question))) {
-      return 'Enter up to 12 prompts, each 160 characters or fewer.';
-    }
-
-    const clean = [...new Set(custom.map((question) => question.trim()).filter(Boolean))];
+    const clean = normalizePromptQuestions(custom);
+    if (!clean) return PROMPT_QUESTION_ERROR;
     if (deck === 'custom' && !clean.length) return 'Enter at least one custom prompt.';
     room.prompts = { deck, frequency, custom: clean, question: null, lastIndex: null, turns: 0 };
     return null;

@@ -168,13 +168,40 @@
         <label for="custom-prompts">Your questions</label>
         <textarea id="custom-prompts" rows="4" maxlength="1932" aria-describedby="custom-prompt-help"></textarea>
         <p id="custom-prompt-help" class="prompt-field-note">One question per line, up to 12. Keep each under 160 characters.</p>
+        <section class="prompt-deck-library" aria-labelledby="saved-prompt-decks-title">
+          <h3 id="saved-prompt-decks-title">Saved decks</h3>
+          <p id="prompt-decks-storage" class="prompt-field-note">Saved in this browser.</p>
+          <div id="saved-prompt-deck-picker" hidden>
+            <label for="saved-prompt-deck">Saved deck</label>
+            <select id="saved-prompt-deck"></select>
+            <div class="prompt-deck-actions">
+              <button class="action-button quiet-button" type="button" id="load-prompt-deck">Load deck</button>
+              <button class="prompt-deck-delete" type="button" id="delete-prompt-deck">Delete deck</button>
+            </div>
+          </div>
+          <div class="prompt-deck-confirm" id="confirm-prompt-deck-delete" hidden>
+            <p id="confirm-prompt-deck-question"></p>
+            <div class="prompt-deck-actions">
+              <button class="action-button quiet-button" type="button" id="keep-prompt-deck">Keep deck</button>
+              <button class="action-button quiet-button prompt-deck-danger" type="button" id="confirm-delete-prompt-deck">Delete from this browser</button>
+            </div>
+          </div>
+          <label for="prompt-deck-name">Deck name</label>
+          <input id="prompt-deck-name" type="text" maxlength="64" autocomplete="off" aria-describedby="prompt-decks-storage">
+          <div class="prompt-deck-actions">
+            <button class="action-button quiet-button" type="button" id="save-prompt-deck">Save deck</button>
+            <button class="action-button quiet-button" type="button" id="new-prompt-deck" hidden>Save as new</button>
+          </div>
+          <p id="prompt-decks-status" class="prompt-field-note prompt-deck-status" role="status"></p>
+          <p class="prompt-field-note prompt-deck-share-note">Use <strong>Apply to room</strong> to share the editor’s questions in this room.</p>
+        </section>
       </div>
       <p class="picker-error" id="prompt-settings-error" role="status" hidden></p>
       <div class="prompt-settings-actions">
         <button class="action-button quiet-button" id="prompt-draw" type="button" hidden>Show a prompt</button>
         <div class="picker-actions">
           <button class="action-button quiet-button" id="close-prompts" type="button">Cancel</button>
-          <button class="action-button primary-button" id="save-prompts" type="submit">Save prompts</button>
+          <button class="action-button primary-button" id="save-prompts" type="submit">Apply to room</button>
         </div>
       </div>
     </form>

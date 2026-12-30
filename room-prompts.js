@@ -1,5 +1,223 @@
+import { normalizePromptQuestions, parsePromptQuestions, PROMPT_QUESTION_ERROR } from './prompt-questions.js';
+
+const get = (id) => document.getElementById(id);
+const DECKS_STORAGE_KEY = 'sbs-custom-prompt-decks:v1';
+const MAX_DECK_NAME = 64;
+
+function setupDeckLibrary(custom) {
+  const picker = get('saved-prompt-deck');
+  const pickerField = get('saved-prompt-deck-picker');
+  const title = get('prompt-deck-name');
+  const load = get('load-prompt-deck');
+  const save = get('save-prompt-deck');
+  const remove = get('delete-prompt-deck');
+  const saveAsNew = get('new-prompt-deck');
+  const confirmation = get('confirm-prompt-deck-delete');
+  const confirmQuestion = get('confirm-prompt-deck-question');
+  const keep = get('keep-prompt-deck');
+  const confirmDelete = get('confirm-delete-prompt-deck');
+  const storageNote = get('prompt-decks-storage');
+  const status = get('prompt-decks-status');
+  let decks = [];
+  let editingId = '';
+  let deletingId = '';
+  let durable = true;
+  let pending = false;
+
+  function report(message = '', error = false) {
+    status.dataset.error = String(error);
+    status.textContent = message;
+  }
+
+  function readDecks() {
+    if (!durable) return;
+    try {
+      const raw = localStorage.getItem(DECKS_STORAGE_KEY);
+      const stored = raw === null ? [] : JSON.parse(raw);
+      if (!Array.isArray(stored)) throw new Error('Invalid saved deck library');
+      const ids = new Set();
+      const names = new Set();
+      const validated = stored.map((deck) => {
+        const id = typeof deck?.id === 'string' ? deck.id : '';
+        const name = typeof deck?.name === 'string' ? deck.name.trim() : '';
+        const questions = normalizePromptQuestions(deck?.questions);
+        const key = name.toLowerCase();
+        if (!id || ids.has(id) || !name || name.length > MAX_DECK_NAME || names.has(key) || !questions?.length) {
+          throw new Error('Invalid saved deck');
+        }
+        ids.add(id);
+        names.add(key);
+        return { id, name, questions };
+      });
+      decks = validated;
+    } catch {
+      durable = false;
+    }
+  }
+
+  function writeDecks(next) {
+    if (durable) {
+      try {
+        localStorage.setItem(DECKS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        durable = false;
+      }
+    }
+    decks = next;
+  }
+
+  function render(isPending = pending) {
+    pending = isPending;
+    const available = Boolean(picker.value);
+    pickerField.hidden = !decks.length;
+    picker.disabled = pending;
+    title.disabled = pending;
+    load.disabled = pending || !available;
+    remove.disabled = pending || !available || Boolean(deletingId);
+    save.disabled = pending;
+    saveAsNew.disabled = pending;
+    saveAsNew.hidden = !editingId;
+    const label = editingId ? 'Update deck' : 'Save deck';
+    if (save.textContent !== label) save.textContent = label;
+    confirmation.hidden = !deletingId;
+    keep.disabled = pending;
+    confirmDelete.disabled = pending;
+    const deleteLabel = durable ? 'Delete from this browser' : 'Remove from this page';
+    if (confirmDelete.textContent !== deleteLabel) confirmDelete.textContent = deleteLabel;
+    const note = durable ? 'Saved in this browser.' : 'Browser storage is unavailable. Decks saved here are temporary for this page.';
+    if (storageNote.textContent !== note) storageNote.textContent = note;
+  }
+
+  function refreshPicker(selected = picker.value) {
+    const placeholder = new Option('Choose a saved deck', '');
+    const options = [...decks].sort((left, right) => left.name.localeCompare(right.name));
+    picker.replaceChildren(placeholder, ...options.map(({ name, id }) => new Option(name, id)));
+    picker.value = decks.some(({ id }) => id === selected) ? selected : '';
+    if (!decks.some(({ id }) => id === editingId)) editingId = '';
+    if (!decks.some(({ id }) => id === deletingId)) deletingId = '';
+    render();
+  }
+
+  function open() {
+    title.value = '';
+    editingId = '';
+    deletingId = '';
+    readDecks();
+    refreshPicker('');
+    report();
+  }
+
+  function saveDeck() {
+    if (pending) return;
+    const name = title.value.trim();
+    if (!name || name.length > MAX_DECK_NAME) {
+      report('Enter a deck name of up to 64 characters.', true);
+      title.focus();
+      return;
+    }
+    const questions = parsePromptQuestions(custom.value);
+    if (!questions?.length) {
+      report(questions ? 'Enter at least one custom prompt.' : PROMPT_QUESTION_ERROR, true);
+      custom.focus();
+      return;
+    }
+
+    readDecks();
+    if (editingId && !decks.some(({ id }) => id === editingId)) {
+      refreshPicker();
+      report('This deck was removed in another tab. Save a new deck to keep these questions.', true);
+      return;
+    }
+    const duplicate = decks.some((deck) => deck.id !== editingId && deck.name.toLowerCase() === name.toLowerCase());
+    if (duplicate) {
+      refreshPicker();
+      report('That name is already saved. Choose a different name or load the existing deck to update it.', true);
+      title.focus();
+      return;
+    }
+
+    const updating = Boolean(editingId);
+    const id = editingId || (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+    const saved = { id, name, questions };
+    writeDecks(updating ? decks.map((deck) => deck.id === id ? saved : deck) : [...decks, saved]);
+    editingId = id;
+    title.value = name;
+    deletingId = '';
+    refreshPicker(id);
+    report('“' + name + '” ' + (updating ? 'updated' : 'saved') + (durable ? ' in this browser.' : ' for this page only.'));
+  }
+
+  picker.addEventListener('change', () => {
+    deletingId = '';
+    report();
+    render();
+  });
+  save.addEventListener('click', saveDeck);
+  title.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    saveDeck();
+  });
+  load.addEventListener('click', () => {
+    const id = picker.value;
+    readDecks();
+    const selected = decks.find((deck) => deck.id === id);
+    if (!selected) {
+      refreshPicker();
+      report('That deck is no longer available. Your questions are still in the editor.', true);
+      return;
+    }
+    custom.value = selected.questions.join('\n');
+    editingId = selected.id;
+    title.value = selected.name;
+    deletingId = '';
+    refreshPicker(id);
+    report('“' + selected.name + '” loaded into the editor.');
+  });
+  saveAsNew.addEventListener('click', () => {
+    editingId = '';
+    deletingId = '';
+    title.value = '';
+    refreshPicker('');
+    report('Enter a new name to save these questions as another deck.');
+    title.focus();
+  });
+
+  remove.addEventListener('click', () => {
+    const selected = decks.find(({ id }) => id === picker.value);
+    if (!selected) return;
+    deletingId = selected.id;
+    confirmQuestion.textContent = 'Delete “' + selected.name + '” from ' + (durable ? 'this browser?' : 'this page?');
+    report();
+    render();
+    keep.focus();
+  });
+  keep.addEventListener('click', () => {
+    deletingId = '';
+    render();
+    remove.focus();
+  });
+  confirmDelete.addEventListener('click', () => {
+    readDecks();
+    const selected = decks.find(({ id }) => id === deletingId);
+    if (selected) writeDecks(decks.filter(({ id }) => id !== deletingId));
+    deletingId = '';
+    refreshPicker('');
+    report(selected ? '“' + selected.name + '” ' + (durable ? 'deleted.' : 'removed from this page only.') : 'That deck is no longer available.');
+    (decks.length ? picker : title).focus();
+  });
+
+  window.addEventListener('storage', (event) => {
+    if (event.key !== DECKS_STORAGE_KEY && event.key !== null) return;
+    if (!durable) return;
+    readDecks();
+    refreshPicker();
+  });
+
+  return { open, render };
+}
+
 export function setupPrompts(send) {
-  const get = (id) => document.getElementById(id);
   const opener = get('open-prompts');
   const dialog = get('prompt-settings');
   const form = get('prompt-form');
@@ -16,6 +234,7 @@ export function setupPrompts(send) {
   const question = get('prompt-question');
   const next = get('prompt-next');
   const skip = get('prompt-skip');
+  const library = setupDeckLibrary(custom);
   let preferences;
   let usable = false;
   let pending = false;
@@ -27,15 +246,16 @@ export function setupPrompts(send) {
 
   function renderSettings() {
     const active = deck.value !== 'off';
-    const editable = usable && !pending;
+    const editable = !pending;
     frequency.disabled = !editable || !active;
     customField.hidden = deck.value !== 'custom';
     custom.disabled = !editable;
     deck.disabled = !editable;
-    save.disabled = !editable;
+    save.disabled = !usable || !editable;
     cancel.disabled = pending;
     draw.hidden = !preferences || preferences.deck === 'off' || deck.value !== preferences.deck;
-    draw.disabled = !editable;
+    draw.disabled = !usable || !editable;
+    library.render(pending);
   }
 
   function render(prompt, canUse) {
@@ -71,6 +291,7 @@ export function setupPrompts(send) {
     deck.value = preferences?.deck ?? 'off';
     frequency.value = preferences?.frequency ?? 'three-turns';
     custom.value = preferences?.custom?.join('\n') ?? '';
+    library.open();
     clearError(settingsError);
     renderSettings();
     dialog.showModal();
@@ -84,7 +305,13 @@ export function setupPrompts(send) {
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const questions = custom.value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+    const questions = deck.value === 'custom' ? parsePromptQuestions(custom.value) : preferences?.custom ?? [];
+    if (!questions || (deck.value === 'custom' && !questions.length)) {
+      settingsError.textContent = questions ? 'Enter at least one custom prompt.' : PROMPT_QUESTION_ERROR;
+      settingsError.hidden = false;
+      custom.focus();
+      return;
+    }
     submitSettings({ action: 'save', deck: deck.value, frequency: frequency.value, custom: questions });
   });
 

@@ -41,7 +41,35 @@
 
     <section class="games" id="games" aria-labelledby="games-title">
       <h2 id="games-title">Available games</h2>
-      <div class="game-grid">
+      <form class="catalog-tools" id="catalog-tools" role="search" aria-label="Available games" hidden>
+        <div class="catalog-controls">
+          <label class="catalog-field catalog-search-field" for="catalog-search">
+            Search games
+            <input type="search" id="catalog-search" placeholder="Title or description" autocomplete="off" aria-controls="game-grid">
+          </label>
+          <label class="catalog-field" for="catalog-style">
+            Play style
+            <select id="catalog-style" aria-controls="game-grid">
+              <option value="all">All styles</option>
+              <option value="cooperative">Cooperative</option>
+              <option value="competitive">Competitive</option>
+            </select>
+          </label>
+          <label class="catalog-field" for="catalog-sort">
+            Sort by
+            <select id="catalog-sort" aria-controls="game-grid">
+              <option value="default">Default order</option>
+              <option value="name-asc">Name A–Z</option>
+              <option value="name-desc">Name Z–A</option>
+            </select>
+          </label>
+        </div>
+        <div class="catalog-feedback">
+          <p id="catalog-summary" role="status"></p>
+          <button type="button" class="catalog-reset" id="catalog-reset" hidden>Reset</button>
+        </div>
+      </form>
+      <div class="game-grid" id="game-grid">
         <article class="game-card">
           <div class="card-art tic-tac-art" aria-hidden="true">
             <div class="tic-tac-board">

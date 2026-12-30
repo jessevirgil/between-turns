@@ -5,6 +5,63 @@ const joinError = document.querySelector('#join-error');
 const createButtons = [...document.querySelectorAll('[data-create]')];
 const createError = document.querySelector('#landing-error');
 const roomPath = /^\/room\/([a-f0-9]{24})\/?$/;
+const catalogTools = document.querySelector('#catalog-tools');
+const catalogSearch = document.querySelector('#catalog-search');
+const catalogStyle = document.querySelector('#catalog-style');
+const catalogSort = document.querySelector('#catalog-sort');
+const catalogSummary = document.querySelector('#catalog-summary');
+const catalogReset = document.querySelector('#catalog-reset');
+const gameGrid = document.querySelector('#game-grid');
+
+function searchText(value) {
+  return value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+const catalog = Array.from(gameGrid.querySelectorAll('.game-card'), (card) => {
+  const title = card.querySelector('h3').textContent;
+  const description = card.querySelector('.card-content p').textContent;
+  const style = card.querySelector('.game-mode').classList.contains('coop') ? 'cooperative' : 'competitive';
+  return { card, title, style, query: searchText(title + ' ' + description) };
+});
+const compareNames = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+const nameOrder = [...catalog].sort((a, b) => compareNames.compare(a.title, b.title));
+const sortOrders = { default: catalog, 'name-asc': nameOrder, 'name-desc': [...nameOrder].reverse() };
+let activeSort = 'default';
+
+function updateCatalog() {
+  const query = searchText(catalogSearch.value);
+  const terms = query ? query.split(' ') : [];
+  const style = catalogStyle.value;
+  const sort = catalogSort.value;
+
+  if (sort !== activeSort) {
+    gameGrid.append(...sortOrders[sort].map(({ card }) => card));
+    activeSort = sort;
+  }
+
+  let count = 0;
+  for (const game of catalog) {
+    const matches = (style === 'all' || style === game.style) && terms.every((term) => game.query.includes(term));
+    game.card.hidden = !matches;
+    if (matches) count += 1;
+  }
+
+  const summary = count === 0 ? 'No matching games.' : count + (count === 1 ? ' game' : ' games');
+  if (catalogSummary.textContent !== summary) catalogSummary.textContent = summary;
+  catalogReset.hidden = !catalogSearch.value && style === 'all' && sort === 'default';
+}
+
+catalogTools.addEventListener('submit', (event) => event.preventDefault());
+catalogSearch.addEventListener('input', updateCatalog);
+catalogStyle.addEventListener('change', updateCatalog);
+catalogSort.addEventListener('change', updateCatalog);
+catalogReset.addEventListener('click', () => {
+  catalogTools.reset();
+  updateCatalog();
+  catalogSearch.focus({ preventScroll: true });
+});
+updateCatalog();
+catalogTools.hidden = false;
 
 function showMessage(element, message) {
   element.textContent = message;
@@ -64,6 +121,7 @@ createButtons.forEach((button) => {
 });
 
 window.addEventListener('pageshow', (event) => {
+  updateCatalog();
   if (!event.persisted) return;
   createButtons.forEach((button) => {
     button.disabled = false;
