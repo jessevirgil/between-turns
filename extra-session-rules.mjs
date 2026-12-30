@@ -68,12 +68,16 @@ function normalizeGuess(text) {
   return text.toLowerCase().normalize('NFKC').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
+function withoutArticle(text) {
+  return text.replace(/^(?:a|an|the) /, '');
+}
+
 function takeGuess(state, player, move) {
   if (player === state.drawer || typeof move.text !== 'string' || move.text.length > 64) return false;
   const guess = normalizeGuess(move.text);
   if (!guess) return false;
   state.guess = guess;
-  if (WORDS[state.word].includes(guess)) {
+  if (WORDS[state.word].some(answer => withoutArticle(answer) === withoutArticle(guess))) {
     state.result = 'won';
     state.lastMove = { action: 'guess', turnEnded: true };
   } else {
@@ -117,7 +121,21 @@ function removeBlock(state, player, move) {
   return true;
 }
 
-function customizeWheel(state, labels) {
+function customizeWheel(state, move) {
+  // Older tabs send a full list. New editors send only the labels they changed.
+  let labels = move.labels;
+  if (move.edits !== undefined) {
+    if (!Array.isArray(move.edits) || !move.edits.length || move.edits.length > WHEEL_LABELS.length) return false;
+    labels = [...state.labels];
+    const seen = new Set();
+    for (const edit of move.edits) {
+      const index = edit?.index;
+      if (!Number.isInteger(index) || index < 0 || index >= labels.length || seen.has(index)
+          || edit.previous !== labels[index]) return false;
+      seen.add(index);
+      labels[index] = edit.label;
+    }
+  }
   if (!Array.isArray(labels) || labels.length !== WHEEL_LABELS.length ||
       labels.some(label => typeof label !== 'string' || label.length > 42 || /\p{Cc}/u.test(label))) {
     return false;
@@ -184,7 +202,7 @@ export const gameRules = {
       return { ...round, labels: [...(previous?.labels ?? WHEEL_LABELS)], picked: null, spins: 0 };
     },
     move(state, _player, move) {
-      if (move?.action === 'customize') return customizeWheel(state, move.labels);
+      if (move?.action === 'customize') return customizeWheel(state, move);
       if (move?.action !== 'spin') return false;
       state.picked = chooseIndex(state.labels.length);
       state.spins += 1;

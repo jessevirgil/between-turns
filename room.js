@@ -7,6 +7,7 @@ import { gameClients as sessionGames } from "./extra-session-client.js";
 import { setupPrompts } from "./room-prompts.js";
 import { gameGuides } from "./game-guides.js";
 import { restartWarning } from "./room-guidance.js";
+import { createEditQueue } from "./room-edits.js";
 
 const games = {
   "tic-tac-toe": {
@@ -89,6 +90,11 @@ const inviteLink = get("invite-link");
 const latestIndicator = get("latest-indicator");
 const lastMoveStatus = get("last-move-status");
 const prompts = setupPrompts((payload) => sendAction("prompt", payload));
+const edits = createEditQueue({
+  send: payload => sendAction("move", payload),
+  render: renderRoom,
+  report: showActionError,
+});
 const roomId = /^\/room\/([a-f0-9]{24})\/?$/.exec(window.location.pathname)?.[1];
 const endpoint = "/api/rooms/" + roomId;
 const storageKey = "sbs-room:" + roomId;
@@ -99,6 +105,7 @@ let connected = false;
 let sending = false;
 let stopped = false;
 let pollTimer;
+let polling = false;
 let copyTimer;
 let pickerOpener;
 
@@ -311,6 +318,7 @@ function setupTileMatch() {
 
 function showNotice(title, detail, retry = false) {
   clearTimeout(pollTimer);
+  edits.clear();
   stopped = true;
   refreshBoard?.dispose?.();
   gamePicker.close();
@@ -356,7 +364,7 @@ function roomClosed(error, joining = false) {
     return true;
   }
   if (joining && error.status === 409) {
-    showNotice("This room is full", "Already joined? Go back to your original tab. Otherwise, ask for a new link.");
+    showNotice("This room is full", "Already joined? Go back to your original tab. If it’s closed, ask for a new room link.");
     return true;
   }
   return false;
@@ -367,13 +375,22 @@ function receiveRoom(incoming, requestedFrom = room) {
   if (room && (incoming.version < room.version || (incoming.version === room.version && requestedFrom !== room))) return;
   const initial = !room;
   const previousGame = room?.game;
-  // Never let confirmation for an old board apply to a newer one.
-  if (restartDialog.open && room.version !== incoming.version) restartDialog.close();
+  const newRound = room?.round !== incoming.round;
+  if (newRound) edits.clear();
+  if (restartDialog.open) {
+    if (newRound || incoming.state?.result) restartDialog.close();
+    else if (room.boardVersion !== incoming.boardVersion) {
+      get("restart-update").hidden = false;
+      setText(get("confirm-restart"), "Start over anyway");
+      setText(get("restart-detail"), restartWarning(incoming.game, incoming.state) || "Start over for both players?");
+    }
+  }
   room = incoming;
   connected = true;
 
   const changedGame = previousGame !== room.game;
-  const focusNeedsRestoring = changedGame && (board.contains(document.activeElement) || choosePanel.contains(document.activeElement));
+  const focusNeedsRestoring = (changedGame || newRound) &&
+    (board.contains(document.activeElement) || choosePanel.contains(document.activeElement));
   if (changedGame) {
     const game = games[room.game];
     document.title = (game?.title ?? "Game room") + " · Between Turns";
@@ -381,10 +398,6 @@ function receiveRoom(incoming, requestedFrom = room) {
     setText(get("game-kind"), game?.kind ?? "");
     setText(get("game-rules"), game?.rules ?? "");
     showGameGuide(room.game);
-    refreshBoard?.dispose?.();
-    board.replaceChildren();
-    board.dataset.game = room.game ?? "";
-    refreshBoard = game?.setup({ board, move: (move) => sendAction("move", { move }) });
     gamePanel.hidden = !game;
     resetButton.hidden = !game;
     changeGameButton.hidden = !game;
@@ -394,6 +407,12 @@ function receiveRoom(incoming, requestedFrom = room) {
       showActionError();
       setText(get("game-change-status"), "Now playing " + game.title + ".");
     }
+  }
+  if (changedGame || newRound) {
+    refreshBoard?.dispose?.();
+    board.replaceChildren();
+    board.dataset.game = room.game ?? "";
+    refreshBoard = games[room.game]?.setup({ board, move: submitMove });
   }
   if (initial) {
     inviteLink.value = window.location.origin + "/room/" + room.id;
@@ -406,6 +425,14 @@ function receiveRoom(incoming, requestedFrom = room) {
 
 function bothReady() {
   return connected && room.players === 2 && room.online.every(Boolean);
+}
+
+function submitMove(move) {
+  if (move.action === "stroke" || room.game === "block-builder" || room.game === "music-lab") {
+    if (bothReady() && !stopped && (!sending || edits.count)) edits.add(room, move);
+    return;
+  }
+  return sendAction("move", { move });
 }
 
 function copyButtonText() {
@@ -481,18 +508,25 @@ function renderRoom(previousGame) {
   const game = games[room.game];
   const state = room.state;
   if (game) {
+    const focused = board.contains(document.activeElement) ? document.activeElement : null;
     const [title, detail, tone, icon, player] = playerTurnStatus(game, state);
     get("game-status").dataset.tone = tone;
     get("turn-icon").dataset.player = player ?? "";
     setText(get("turn-icon"), icon);
     setText(get("status-title"), title);
-    setText(get("status-detail"), detail);
+    setText(get("status-detail"), bothReady() && edits.count > 1 && !state.result ? "Saving your changes…" : detail);
     resetButton.disabled = !bothReady() || sending;
-    if (restartDialog.open && !bothReady()) restartDialog.close();
-    const canMove = bothReady() && !state.result && (game.freePlay || state.turn === room.player) && !sending;
-    const lastMove = refreshBoard(state, canMove, room) || "";
+    if (restartDialog.open) {
+      get("confirm-restart").disabled = !bothReady() || sending;
+      get("keep-playing").disabled = sending;
+      get("restart-wait").hidden = bothReady();
+    }
+    const canMove = bothReady() && !state.result && (game.freePlay || state.turn === room.player)
+      && (!sending || edits.count > 0);
+    const lastMove = refreshBoard(edits.preview(state), canMove, room, edits.count > 0) || "";
     latestIndicator.hidden = !lastMove;
     setText(lastMoveStatus, lastMove);
+    if (focused && !sending) restoreBoardFocus(focused);
   }
 
   for (let index = 0; index < 2; index++) {
@@ -510,12 +544,13 @@ function renderRoom(previousGame) {
 
   changeGameButton.disabled = !connected || sending;
   chooseGameButton.disabled = !connected || sending;
-  prompts.render(room.prompts, connected && !sending, room.game);
+  prompts.render(room.prompts, connected && !sending, room.game, room.version);
   if (gamePicker.open) renderPicker(previousGame);
 }
 
 async function poll() {
-  if (stopped) return;
+  if (stopped || polling) return;
+  polling = true;
   const requestedFrom = room;
   try {
     const result = await request();
@@ -525,13 +560,31 @@ async function poll() {
     connected = false;
     renderRoom();
   } finally {
+    polling = false;
     if (!stopped) pollTimer = setTimeout(poll, document.hidden ? 1600 : 750);
   }
 }
 
+document.addEventListener("visibilitychange", () => {
+  if (!room || document.hidden || stopped) return;
+  clearTimeout(pollTimer);
+  void poll();
+});
+
 function showActionError(detail = "", error = get("action-error")) {
   setText(error, detail);
   error.hidden = !detail;
+}
+
+function restoreBoardFocus(previous) {
+  const available = el => el.isConnected && !el.disabled && !el.closest("[hidden]") &&
+    el.getAttribute("aria-disabled") !== "true";
+  // Preserve any focus the player deliberately moved while the request was pending.
+  if (document.activeElement !== document.body && document.activeElement !== previous) return;
+  if (document.activeElement === previous && available(previous)) return;
+  const next = available(previous) ? previous :
+    [...board.querySelectorAll("button, input")].find(el => available(el) && el.tabIndex >= 0);
+  (next ?? get("game-status")).focus({ preventScroll: true });
 }
 
 async function sendAction(action, payload = {}) {
@@ -539,29 +592,30 @@ async function sendAction(action, payload = {}) {
   const prompting = action === "prompt";
   if (!room || stopped || sending || !(switching || prompting ? connected : room.game && bothReady())) return false;
   const requestedFrom = room;
-  const errorTarget = switching ? pickerError : prompting ? prompts.errorTarget() : undefined;
+  const focused = board.contains(document.activeElement) ? document.activeElement : null;
+  const errorTarget = switching ? pickerError : prompting ? prompts.errorTarget()
+    : action === "reset" && restartDialog.open ? get("restart-error") : undefined;
   let switched = false;
   sending = true;
   showActionError("", errorTarget);
   renderRoom();
   try {
-    const data = { ...payload, token, version: requestedFrom.version };
+    const data = { version: requestedFrom.version, ...payload, token };
     const result = await request("/" + action, data);
     receiveRoom(result.room, requestedFrom);
     switched = switching;
-    return true;
+    return result.room;
   } catch (error) {
-    if (!stopped && !roomClosed(error)) {
-      const conflict = switching || prompting
-        ? "The room changed. Try again when it updates."
-        : "The board changed. Wait a moment and try again.";
-      const detail = error.status === 409 ? conflict : error.message;
+    if (!stopped && !roomClosed(error) && (action !== "move" || requestedFrom.round === room.round)) {
+      const detail = error.status === 409 && payload.move?.action === "customize"
+        ? "A label changed. Check the wheel and review your edits before saving again." : error.message;
       showActionError(detail, errorTarget);
     }
     return false;
   } finally {
     sending = false;
     renderRoom();
+    if (focused && !stopped && action === "move" && requestedFrom.round === room.round) restoreBoardFocus(focused);
     if (switched) {
       gamePicker.close();
     }
@@ -620,18 +674,26 @@ async function join() {
     return;
   }
   try {
-    let savedToken;
-    try { savedToken = sessionStorage.getItem(storageKey); } catch {}
+    let entry;
+    try { if (history.state?.roomId === roomId) entry = history.state; } catch {}
+    let savedToken = entry?.token;
+    try { savedToken ??= sessionStorage.getItem(storageKey); } catch {}
     const result = await request("/join", savedToken ? { token: savedToken } : {});
     token = result.token;
-    try { sessionStorage.setItem(storageKey, token); } catch {}
+    try {
+      sessionStorage.setItem(storageKey, token);
+      if (entry) history.replaceState(null, "");
+    } catch {
+      try { history.replaceState({ roomId, token }, ""); } catch {}
+    }
     receiveRoom(result.room);
+    let shouldOpen = entry?.pick;
     try {
       const pickerKey = "sbs-pick:" + roomId;
-      const shouldOpen = sessionStorage.getItem(pickerKey);
+      shouldOpen ||= sessionStorage.getItem(pickerKey);
       sessionStorage.removeItem(pickerKey);
-      if (shouldOpen && !room.game) openPicker(chooseGameButton);
     } catch {}
+    if (shouldOpen && !room.game) openPicker(chooseGameButton);
     pollTimer = setTimeout(poll, 750);
   } catch (error) {
     if (!roomClosed(error, true)) {
@@ -644,14 +706,24 @@ resetButton.addEventListener("click", () => {
   const warning = restartWarning(room.game, room.state);
   if (!warning) return sendAction("reset");
   setText(get("restart-detail"), warning);
+  get("restart-update").hidden = true;
+  get("restart-wait").hidden = true;
+  showActionError("", get("restart-error"));
+  get("confirm-restart").disabled = false;
+  get("keep-playing").disabled = false;
+  setText(get("confirm-restart"), "Start new round");
   restartDialog.showModal();
 });
 get("keep-playing").addEventListener("click", () => restartDialog.close());
+restartDialog.addEventListener("cancel", event => {
+  if (sending) event.preventDefault();
+});
 get("confirm-restart").addEventListener("click", async () => {
   if (!restartDialog.open) return;
-  restartDialog.close();
   await sendAction("reset");
-  if (document.activeElement === document.body && !stopped) resetButton.focus({ preventScroll: true });
+  if (document.activeElement === document.body && !stopped) {
+    (restartDialog.open ? get("keep-playing") : resetButton).focus({ preventScroll: true });
+  }
 });
 get("retry").addEventListener("click", () => window.location.reload());
 

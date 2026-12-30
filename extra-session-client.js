@@ -74,7 +74,6 @@ function createSketch(move) {
   const context = surface.getContext('2d');
   let strokes = [];
   let active;
-  let pending;
   let pointer = null;
   let cursor = [500, 500];
   let keyboard = false;
@@ -101,7 +100,6 @@ function createSketch(move) {
   function redraw() {
     context.clearRect(0, 0, SKETCH_WIDTH, SKETCH_HEIGHT);
     for (const stroke of strokes) plotStroke(context, stroke);
-    if (pending) plotStroke(context, pending);
     if (active) plotStroke(context, active);
     if (editable && document.activeElement === surface && pointer === null) {
       const [x, y] = [cursor[0] * SKETCH_WIDTH / 1000, cursor[1] * SKETCH_HEIGHT / 1000];
@@ -114,7 +112,7 @@ function createSketch(move) {
   }
 
   function ready() {
-    return editable && !pending && strokes.length < STROKE_LIMIT;
+    return editable && strokes.length < STROKE_LIMIT;
   }
 
   function record(x, y) {
@@ -133,11 +131,7 @@ function createSketch(move) {
       redraw();
       return;
     }
-    pending = stroke;
-    Promise.resolve(move({ action: 'stroke', ...stroke })).finally(() => {
-      pending = undefined;
-      redraw();
-    });
+    move({ action: 'stroke', ...stroke });
   }
 
   function pointAt(event) {
@@ -216,20 +210,20 @@ function createSketch(move) {
   });
 
   undo.addEventListener('click', () => {
-    if (editable && !pending && strokes.length) move({ action: 'undo' });
+    if (editable && !undo.disabled && strokes.length) move({ action: 'undo' });
   });
 
   renderPalette();
 
   return {
     wrap,
-    update(incoming, showTools, canDraw) {
+    update(incoming, showTools, canDraw, saving) {
       strokes = incoming;
       editable = canDraw;
       tools.hidden = !showTools;
       surface.dataset.editable = editable;
       surface.tabIndex = editable ? 0 : -1;
-      undo.disabled = !editable || strokes.length === 0;
+      undo.disabled = !editable || saving || strokes.length === 0;
       full.hidden = !showTools || strokes.length < STROKE_LIMIT;
       if (!showTools) {
         active = undefined;
@@ -269,11 +263,12 @@ function setupDraw({ board, move }) {
     event.preventDefault();
     const text = guess.value.trim();
     if (!canGuess || !text) return;
-    await move({ action: 'guess', text });
-    if (guess.value.trim() === text) guess.value = '';
+    const accepted = await move({ action: 'guess', text });
+    if (accepted && guess.value.trim() === text) guess.value = '';
+    if (!form.hidden && (document.activeElement === send || document.activeElement === document.body)) guess.focus();
   });
 
-  return (state, canMove, room) => {
+  return (state, canMove, room, saving) => {
     const draws = room.player === state.drawer;
     const finished = state.result === 'won';
     updateText(title, finished ? 'The word' : draws ? 'You’re drawing' : 'You’re guessing');
@@ -281,7 +276,7 @@ function setupDraw({ board, move }) {
       ? 'Only you can see this word. Draw it without using letters.' : 'Watch the sketch and guess whenever you’re ready.');
     secret.hidden = !state.word;
     updateText(secret, state.word ?? '');
-    sketch.update(state.strokes, draws && !finished, draws && canMove);
+    sketch.update(state.strokes, draws && !finished, draws && canMove, saving);
     form.hidden = draws || finished;
     canGuess = !draws && canMove;
     send.disabled = !canGuess;
@@ -335,7 +330,7 @@ function setupMirror({ board, move }) {
   let lastReference = '';
   const context = illustration.getContext('2d');
 
-  return (state, canMove, room) => {
+  return (state, canMove, room, saving) => {
     const speaks = room.player === state.speaker;
     const revealed = state.result === 'won';
     updateText(title, revealed ? 'Compare the two drawings' : speaks ? 'You’re describing' : 'You’re drawing');
@@ -352,9 +347,9 @@ function setupMirror({ board, move }) {
       context.clearRect(0, 0, SKETCH_WIDTH, SKETCH_HEIGHT);
       lastReference = '';
     }
-    sketch.update(state.strokes, !speaks && !revealed, !speaks && canMove);
+    sketch.update(state.strokes, !speaks && !revealed, !speaks && canMove, saving);
     reveal.hidden = revealed;
-    reveal.disabled = !canMove;
+    reveal.disabled = !canMove || saving;
     if (revealed) return 'Last move: revealed the original.';
     if (state.lastMove?.action === 'stroke') return 'Last move: drew a stroke.';
     return state.lastMove?.action === 'undo' ? 'Last move: undid a stroke.' : '';
@@ -434,6 +429,9 @@ function setupWheel({ board, move }) {
   const summary = element('summary', '', 'Edit labels');
   const form = element('form', 'session-wheel-form');
   const save = element('button', 'action-button quiet-button', 'Save labels');
+  const notice = element('p', 'session-help session-wheel-notice');
+  notice.setAttribute('role', 'status');
+  notice.hidden = true;
   save.type = 'submit';
   settings.append(summary, form);
   pane.append(visual, actions, labels, settings);
@@ -443,7 +441,7 @@ function setupWheel({ board, move }) {
   let enabled = false;
   let rotation = 0;
   let spins = 0;
-  let editing = false;
+  let original = [];
   const items = [];
   const inputs = [];
   for (let index = 0; index < 6; index += 1) {
@@ -466,11 +464,12 @@ function setupWheel({ board, move }) {
     form.append(field);
     inputs.push(input);
   }
-  form.append(save);
+  form.append(notice, save);
 
   settings.addEventListener('toggle', () => {
-    editing = settings.open;
-    if (!editing || !state) return;
+    if (!settings.open || !state) return;
+    notice.hidden = true;
+    original = [...state.labels];
     inputs.forEach((input, index) => {
       input.value = state.labels[index];
       input.setCustomValidity('');
@@ -491,10 +490,24 @@ function setupWheel({ board, move }) {
       inputs[invalid].reportValidity();
       return;
     }
-    if (nextLabels.some((label, index) => label !== state.labels[index])) {
-      await move({ action: 'customize', labels: nextLabels });
+    const edits = [];
+    for (const [index, label] of nextLabels.entries()) {
+      if (label === original[index] || label === state.labels[index]) continue;
+      if (original[index] !== state.labels[index]) {
+        notice.textContent = 'Your partner changed label ' + (index + 1) + ' to “' + state.labels[index]
+          + '”. Save again to use your text, or close the editor to keep theirs.';
+        notice.hidden = false;
+        original[index] = state.labels[index];
+        inputs[index].focus();
+        return;
+      }
+      edits.push({ index, previous: original[index], label });
     }
-    if (nextLabels.every((label, index) => label === state.labels[index])) settings.open = false;
+    const saved = !edits.length || await move({ action: 'customize', edits });
+    if (saved && settings.open) {
+      settings.open = false;
+      summary.focus({ preventScroll: true });
+    }
   });
 
   return (incoming, canMove) => {
@@ -517,7 +530,13 @@ function setupWheel({ board, move }) {
         dial.style.setProperty('--wheel-angle', rotation + 'deg');
       }
     }
-    if (!editing && !settings.open) inputs.forEach((input, index) => { input.value = state.labels[index]; });
+    inputs.forEach((input, index) => {
+      input.readOnly = !canMove;
+      if (!settings.open || input.value === original[index]) {
+        original[index] = state.labels[index];
+        input.value = state.labels[index];
+      }
+    });
     updateText(result, state.picked === null ? 'Share if you want. Passing is always okay.' : state.labels[state.picked]);
     return state.picked === null ? '' : 'Spin ' + state.spins + ': ' + state.labels[state.picked] + '.';
   };

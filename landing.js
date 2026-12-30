@@ -67,23 +67,79 @@ document.querySelectorAll('[data-close-join]').forEach((button) => {
   button.addEventListener('click', () => joinDialog.close());
 });
 
+function invitePath(value) {
+  const origins = [window.location.origin, previousOrigin].map(origin => new URL(origin));
+  const input = value.trim();
+  const paths = new Set();
+  // Single-line fields strip line breaks, so a pasted "Join:\nhttps://…" may
+  // arrive without any space between the label and the link.
+  for (const part of input.split(/\s+|:(?=https?:\/\/)/i)) {
+    const text = part.replace(/^[<("'“‘\[]+|[>)"'”’\].,;!]+$/g, '');
+    let url;
+    try {
+      if (part === input && /^\/?room\//.test(text)) {
+        url = new URL(text, window.location.origin);
+      } else if (/^(?:https?:)?\/\//i.test(text)) {
+        url = new URL(text, window.location.origin);
+      } else {
+        const host = text.split('/')[0].toLowerCase();
+        const origin = origins.find(site => site.host === host);
+        if (!origin) continue;
+        url = new URL(origin.protocol + '//' + text);
+      }
+    } catch { continue; }
+    if (!url.username && !url.password && origins.some(site => site.origin === url.origin) && roomPath.test(url.pathname)) {
+      paths.add(url.pathname.replace(/\/$/, ''));
+    }
+  }
+  return paths.size === 1 ? paths.values().next().value : null;
+}
+
 joinForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  try {
-    const input = joinInput.value.trim();
-    const url = new URL(input, window.location.origin);
-    const knownOrigin = url.origin === window.location.origin || url.origin === previousOrigin;
-    if (!knownOrigin || !roomPath.test(url.pathname)) throw new Error();
-    window.location.assign(url.pathname);
-  } catch {
+  const path = invitePath(joinInput.value);
+  if (path) window.location.assign(path);
+  else {
     showMessage(joinError, 'Paste a room invite link from Between Turns.');
     joinInput.focus();
   }
 });
 
+function canKeepSeat() {
+  try {
+    sessionStorage.setItem('sbs-test', '1');
+    sessionStorage.removeItem('sbs-test');
+    return true;
+  } catch {
+    try {
+      history.replaceState(history.state, '');
+      return true;
+    } catch { return false; }
+  }
+}
+
+function enterRoom(id, token, pick) {
+  const path = '/room/' + id;
+  try {
+    sessionStorage.setItem('sbs-room:' + id, token);
+    if (pick) sessionStorage.setItem('sbs-pick:' + id, '1');
+  } catch {
+    // If storage is blocked, carry the seat on this tab's history entry.
+    // The invite URL must never contain a seat token.
+    history.pushState({ roomId: id, token, pick }, '', path);
+    window.location.reload();
+    return;
+  }
+  window.location.assign(path);
+}
+
 createButtons.forEach((button) => {
   button.addEventListener('click', async () => {
     createError.textContent = '';
+    if (!canKeepSeat()) {
+      createError.textContent = 'Allow site data in this browser or try a different browser to start a room.';
+      return;
+    }
     createButtons.forEach((createButton) => { createButton.disabled = true; });
     button.setAttribute('aria-busy', 'true');
 
@@ -95,13 +151,14 @@ createButtons.forEach((button) => {
         signal: AbortSignal.timeout(12000),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Could not create a room.');
-      const { id, token } = result;
-      sessionStorage.setItem('sbs-room:' + id, token);
-      if (button.hasAttribute('data-pick')) sessionStorage.setItem('sbs-pick:' + id, '1');
-      window.location.assign('/room/' + id);
+      if (response.status === 429) {
+        createError.textContent = 'Too many rooms started at once. Try again in a minute.';
+        throw new Error('Room limit');
+      }
+      if (!response.ok) throw new Error('Could not create a room.');
+      enterRoom(result.id, result.token, button.hasAttribute('data-pick'));
     } catch {
-      createError.textContent = 'Could not start a room. Please try again.';
+      if (!createError.textContent) createError.textContent = 'Could not start a room. Please try again.';
       createButtons.forEach((createButton) => { createButton.disabled = false; });
       button.removeAttribute('aria-busy');
       button.focus();

@@ -9,9 +9,11 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs",
+    "test": "node --test",
     "build": "node build.mjs"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "jsdom": "26.1.0"
   }
 }

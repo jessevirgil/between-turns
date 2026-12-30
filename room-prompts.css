@@ -87,6 +87,13 @@
 }
 .prompt-example h3 { margin: 0; color: var(--muted); font-size: .83rem; font-weight: 750; }
 .prompt-example p { margin-top: 3px; color: var(--ink); font-size: .92rem; overflow-wrap: anywhere; }
+#shared-questions {
+  padding-inline-start: 1.4rem;
+  margin: 6px 0 0;
+  font-size: .92rem;
+  overflow-wrap: anywhere;
+}
+#shared-questions li + li { margin-top: 4px; }
 .prompt-settings-actions { justify-content: space-between; margin-top: 16px; }
 .prompt-settings-actions .picker-actions { margin-left: auto; }
 #prompt-settings-error { margin: 10px 0 0; }

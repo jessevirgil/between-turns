@@ -334,6 +334,8 @@ export function setupPrompts(send) {
   const shareNote = get('prompt-share-note');
   const customField = get('custom-prompt-field');
   const custom = get('custom-prompts');
+  const shared = get('shared-prompts');
+  const sharedList = get('shared-questions');
   const example = get('prompt-example');
   const exampleText = get('prompt-example-text');
   const draw = get('prompt-draw');
@@ -351,6 +353,8 @@ export function setupPrompts(send) {
   let pending = false;
   let inLobby = false;
   let currentGame;
+  let version;
+  let openedAt;
   let launchControl;
   let focusQuestionOnClose = false;
 
@@ -376,13 +380,13 @@ export function setupPrompts(send) {
     else frequency.removeAttribute('aria-describedby');
     frequency.disabled = !editable || !active;
     customField.hidden = deck.value !== 'custom';
+    shared.hidden = !customField.hidden || !preferences?.custom.length;
     let sharing = 'Both players will see each question when it appears.';
     if (deck.value === 'custom') {
       sharing = 'Applying this deck lets both players read every question in settings.';
     } else if (!active) {
-      sharing = preferences?.custom.length
-        ? 'New prompts will stop. Both players can still read the shared list.'
-        : 'New prompts will stop for both players.';
+      sharing = preferences?.deck === 'off' ? 'Prompts are off.' : 'New prompts will stop for both players.';
+      if (preferences?.custom.length) sharing += ' Both players can still read the shared list.';
     } else if (preferences?.custom.length) {
       sharing = 'Both players can still read the custom questions shared in this room.';
     }
@@ -410,7 +414,15 @@ export function setupPrompts(send) {
     if (!target.closest('[hidden]')) target.focus({ preventScroll: true });
   }
 
-  function render(prompt, canUse, game) {
+  function render(prompt, canUse, game, roomVersion) {
+    version = roomVersion;
+    if (JSON.stringify(preferences?.custom) !== JSON.stringify(prompt?.custom)) {
+      sharedList.replaceChildren(...(prompt?.custom ?? []).map(text => {
+        const item = document.createElement('li');
+        item.textContent = text;
+        return item;
+      }));
+    }
     preferences = prompt;
     usable = canUse;
     currentGame = game;
@@ -461,8 +473,8 @@ export function setupPrompts(send) {
   function openSettings(event) {
     launchControl = event.currentTarget;
     focusQuestionOnClose = false;
-    const currentDeck = preferences?.deck ?? 'off';
-    deck.value = currentDeck === 'off' ? 'check-in' : currentDeck;
+    openedAt = version;
+    deck.value = preferences?.deck ?? 'off';
     frequency.value = preferences?.frequency ?? 'three-turns';
     custom.value = preferences?.custom?.join('\n') ?? '';
     library.open();
@@ -497,7 +509,7 @@ export function setupPrompts(send) {
       custom.focus();
       return;
     }
-    submitSettings({ action: 'save', deck: deck.value, frequency: frequency.value, custom: questions });
+    submitSettings({ action: 'save', deck: deck.value, frequency: frequency.value, custom: questions, version: openedAt });
   });
 
   cancel.addEventListener('click', () => dialog.close());

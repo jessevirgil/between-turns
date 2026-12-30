@@ -1,5 +1,7 @@
 import { GAME_IDS, createGame, gameView, hideMismatch, isFreePlay, playMove } from './rules.mjs';
 import { configurePrompts, promptView, trackPromptTurn } from './prompts.mjs';
+import { canApplyMove, moveTargets, recordBoardChange, revisions } from './room-sync.mjs';
+import { createCleanup, creationDelay } from './room-limits.mjs';
 
 const ROOM_IDLE_LIMIT = 2 * 60 * 60 * 1000;
 const ONLINE_LIMIT = 30_000;
@@ -49,6 +51,8 @@ function playerView(room, player, now) {
     players: room.seats.filter(Boolean).length,
     online: onlinePlayers(room, now),
     version: room.version,
+    round: room.round ?? 0,
+    boardVersion: revisions(room).board,
     state: room.game === null ? null : gameView(room.game, room.state, player),
     prompts: promptView(room.prompts),
   };
@@ -88,8 +92,6 @@ async function readBody(request) {
 }
 
 async function createRoom(db, game, now) {
-  if (game !== null && !GAME_IDS.includes(game)) throw new RequestError(400, 'Choose a game from the game list.');
-
   const token = randomHex(24);
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const room = {
@@ -97,6 +99,7 @@ async function createRoom(db, game, now) {
       game,
       seats: [{ token, seenAt: now }, null],
       version: 0,
+      round: 0,
       firstTurn: 0,
       hideAt: null,
       state: game === null ? null : createGame(game),
@@ -107,10 +110,6 @@ async function createRoom(db, game, now) {
     ).bind(room.id, now + ROOM_IDLE_LIMIT, JSON.stringify(room)).run();
 
     if (inserted.meta.changes) {
-      // Bound cleanup work per new room so expired games do not accumulate.
-      await db.prepare(
-        'DELETE FROM rooms WHERE id IN (SELECT id FROM rooms WHERE expires_at <= ? LIMIT 30)',
-      ).bind(now).run();
       return { id: room.id, token, room: playerView(room, 0, now) };
     }
   }
@@ -118,11 +117,15 @@ async function createRoom(db, game, now) {
 }
 
 function startNextRound(room, game) {
-  const previousState = game === room.game ? room.state : undefined;
+  if (room.game === 'prompt-wheel') room.wheelLabels = room.state.labels;
+  const previousState = game === room.game ? room.state
+    : game === 'prompt-wheel' ? { labels: room.wheelLabels } : undefined;
   room.firstTurn = room.game === null ? 0 : 1 - room.firstTurn;
   room.game = game;
   room.state = createGame(game, room.firstTurn, previousState);
   room.hideAt = null;
+  recordBoardChange(room);
+  room.round = room.version;
 }
 
 function playRoomMove(room, player, move) {
@@ -144,6 +147,7 @@ function playRoomMove(room, player, move) {
 
 function useRoom(room, action, body, now) {
   const { token } = body;
+  const changes = revisions(room);
   let player = room.seats.findIndex((seat) => seat && seat.token === token);
   let changed = false;
 
@@ -156,22 +160,29 @@ function useRoom(room, action, body, now) {
   }
 
   if (player < 0) throw new RequestError(403, 'Open the invite link to join this room.');
+  if (action !== 'join' && action !== 'view' &&
+      (!Number.isSafeInteger(body.version) || body.version < 0 || body.version > room.version)) throw conflict();
 
   if (action === 'prompt') {
-    if (body.version !== room.version) throw conflict();
+    const saving = body.action === 'save';
+    if (body.version < (saving ? changes.settings : changes.prompts)) {
+      throw new RequestError(409, saving
+        ? 'Your partner changed the prompt settings. Close and reopen them to see the latest choices.'
+        : 'The prompt changed. Check the current question before trying again.');
+    }
     const error = configurePrompts(room, body);
     if (error) throw new RequestError(400, error);
-    room.version += 1;
+    changes.prompts = ++room.version;
+    if (saving) changes.settings = room.version;
     changed = true;
   }
 
   if (action === 'switch') {
     const { game, version } = body;
     if (!GAME_IDS.includes(game)) throw new RequestError(400, 'Choose a game from the game list.');
-    if (version !== room.version) throw conflict();
+    if (version < changes.board) throw conflict();
     if (game !== room.game) {
       startNextRound(room, game);
-      room.version += 1;
       changed = true;
     }
   }
@@ -179,7 +190,7 @@ function useRoom(room, action, body, now) {
   if (room.hideAt !== null && room.hideAt <= now) {
     hideMismatch(room.state);
     room.hideAt = null;
-    room.version += 1;
+    recordBoardChange(room);
     changed = true;
   }
 
@@ -194,17 +205,20 @@ function useRoom(room, action, body, now) {
     if (!onlinePlayers(room, now).every(Boolean)) {
       throw new RequestError(409, 'Wait until both players are connected.');
     }
-    if (body.version !== room.version) throw conflict();
-
     if (action === 'move') {
+      const targets = moveTargets(room.game, body.move, player);
+      if (!canApplyMove(room, body.version, targets)) throw conflict();
+      const previousPrompt = room.prompts?.question;
       if (!playRoomMove(room, player, body.move)) {
         throw new RequestError(409, 'That move is not available. Try another move.');
       }
+      recordBoardChange(room, targets);
+      if (previousPrompt !== room.prompts?.question) changes.prompts = room.version;
       if (room.state.mismatch) room.hideAt = now + REVEAL_DURATION;
     } else {
+      if (body.version < changes.board) throw conflict();
       startNextRound(room, room.game);
     }
-    room.version += 1;
     changed = true;
   }
 
@@ -238,10 +252,12 @@ function json(data, status = 200) {
   return Response.json(data, { status, headers: HEADERS });
 }
 
-export function createHandler(assets) {
-  return async function handleRequest(request, env) {
+export function createHandler(assets, clock = Date.now) {
+  const cleanup = createCleanup();
+  return async function handleRequest(request, env, context) {
     const url = new URL(request.url);
     const { pathname } = url;
+    const now = clock();
 
     try {
       if (pathname.startsWith('/api/')) {
@@ -251,9 +267,15 @@ export function createHandler(assets) {
             throw new RequestError(403, 'Open the game on its own site to play.');
           }
         }
-        const now = Date.now();
         if (pathname === '/api/rooms' && request.method === 'POST') {
           const { game = null } = await readBody(request);
+          if (game !== null && !GAME_IDS.includes(game)) throw new RequestError(400, 'Choose a game from the game list.');
+          const delay = await creationDelay(env.DB, request, now);
+          if (delay) {
+            const response = json({ error: 'Too many rooms started at once. Try again in a minute.' }, 429);
+            response.headers.set('Retry-After', String(delay));
+            return response;
+          }
           return json(await createRoom(env.DB, game, now), 201);
         }
 
@@ -288,6 +310,12 @@ export function createHandler(assets) {
       if (error instanceof RequestError) return json({ error: error.message }, error.status);
       console.error('Room request failed', error.message);
       return json({ error: 'There was a problem connecting to the game. Please try again.' }, 500);
+    } finally {
+      if (env?.DB && (pathname === '/' || pathname.startsWith('/api/') || ROOM_PAGE.test(pathname))) {
+        const sweep = cleanup(env.DB, now);
+        if (context?.waitUntil) context.waitUntil(sweep);
+        else await sweep;
+      }
     }
   };
 }

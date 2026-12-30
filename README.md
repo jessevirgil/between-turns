@@ -2,11 +2,15 @@
 
 A browser game room for two people. No account or download is needed. For voice or video, keep your usual call open.
 
-Use **Create a room** to share the invite first, or **Pick a game** to open the game picker. Once both players join, the lobby puts game choice first. Either player can use **Change game** without sending a new link. Your original tab keeps your seat when you reload it.
+Use **Create a room** to share the invite first, or **Pick a game** to open the game picker. **Join a room** accepts an invite on its own or in a longer message. Once both players join, the lobby puts game choice first. Either player can use **Change game** without sending a new link.
+
+Keep the original tab open. Reloading it keeps your seat. The invite alone cannot reclaim a reserved seat, even when a player goes offline. If you lose the tab and cannot restore it, start a new room. Seat tokens stay out of the invite link. If session storage is blocked, the tab can use its own history entry instead.
 
 Once you pick a game, open **How to play** below its title to see the goal, what to do, and how the game ends. Each player can read the guide independently. Switching games closes the guide and loads the new instructions.
 
 **New round** asks before clearing unfinished progress. Choose **Keep playing** to leave the board as it is. Finished rounds restart in one click.
+
+Both players can vote at once and edit different parts of a shared board. Drawing strokes, blocks and note changes appear while they save. Starting another round discards any pending edits from the old one. **Prompt Wheel** keeps its labels when you switch games in the same room.
 
 ## Conversation prompts
 
@@ -20,8 +24,14 @@ In **Would You Rather**, **I’ll pass** lets your partner answer. **Skip for bo
 
 ## Run locally
 
-Use Node.js 22.13 or newer. Run `npm start` and open `http://localhost:3000`. Set `PORT` to override the port. Local rooms are stored in memory and clear when the server stops. Run `node --test` to check the guides, restart warnings, and prompt behavior.
+Use Node.js 22.13 or newer. Run `npm ci`, then `npm start` and open `http://localhost:3000`. Set `PORT` to override the port. Local rooms use in-memory SQLite and clear when the server stops.
+
+Run `node --test` to check the games and guides, two-player room requests, and the interface in simulated browser tabs. The server and tests apply migrations from `drizzle/meta/_journal.json` in order.
 
 ## Build for Codex Sites
 
-Run `npm ci` and `npm run build`. The `dist/` directory contains the Worker, hosting manifest, and SQLite migrations. The hosted app uses a D1 binding named `DB` so both players see the same room. Rooms close after two hours of inactivity.
+Run `npm ci` and `npm run build`. The `dist/` directory contains the Worker, hosting manifest, and SQLite migrations. The hosted app uses a D1 binding named `DB` so both players see the same room.
+
+Rooms close after two hours of inactivity. Visits and room requests trigger periodic cleanup of expired records in batches of 100. With no traffic, expired records can remain in storage until the next request. They cannot be opened after expiry.
+
+Room creation is limited to 12 starts per network address per clock minute. Joining and playing are unaffected. The counter uses a per-minute hash of the address supplied by the edge, or the local socket address in development. Requests without an address share one counter. The app stores no raw address in the counter table. A blocked creation returns HTTP 429 with a `Retry-After` header.

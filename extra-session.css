@@ -373,6 +373,12 @@
   width: fit-content;
 }
 
+.session-wheel-notice {
+  grid-column: 1 / -1;
+  color: #783c21;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 600px) {
   .session-mirror-pair[data-referenced="true"] {
     grid-template-columns: minmax(0, 1fr);

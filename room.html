@@ -93,7 +93,7 @@
 
       <div class="room-layout" id="room-layout">
         <section class="game-panel" id="game-panel" aria-label="Game board" hidden>
-          <div class="game-status" id="game-status" role="status" aria-atomic="true">
+          <div class="game-status" id="game-status" role="status" aria-atomic="true" tabindex="-1">
             <span class="turn-icon" id="turn-icon" aria-hidden="true"></span>
             <div>
               <h2 id="status-title"></h2>
@@ -169,6 +169,9 @@
   <dialog class="game-picker restart-dialog" id="restart-dialog" aria-labelledby="restart-title" aria-describedby="restart-detail">
     <h2 id="restart-title">Start a new round?</h2>
     <p id="restart-detail"></p>
+    <p id="restart-update" role="status" hidden>The board changed. Starting over will also clear the latest moves.</p>
+    <p id="restart-wait" role="status" hidden>Wait for both players to reconnect before starting over.</p>
+    <p class="picker-error" id="restart-error" role="status" hidden></p>
     <div class="picker-actions">
       <button class="action-button quiet-button" type="button" id="keep-playing" autofocus>Keep playing</button>
       <button class="action-button primary-button" type="button" id="confirm-restart">Start new round</button>
@@ -196,7 +199,7 @@
   <dialog class="game-picker prompt-settings" id="prompt-settings" aria-labelledby="prompt-settings-title" aria-describedby="prompt-settings-help">
     <form id="prompt-form">
       <h2 id="prompt-settings-title">Conversation prompts</h2>
-      <p id="prompt-settings-help">Choose a deck and when to show questions. Only you see this preview.</p>
+      <p id="prompt-settings-help">Choose a deck to turn on questions for both players. Only you see this preview.</p>
       <label for="prompt-deck">Question deck</label>
       <select id="prompt-deck">
         <option value="off">Off</option>
@@ -216,6 +219,10 @@
       <section class="prompt-example" id="prompt-example" aria-labelledby="prompt-example-title" hidden>
         <h3 id="prompt-example-title">Example question</h3>
         <p id="prompt-example-text"></p>
+      </section>
+      <section class="prompt-example" id="shared-prompts" aria-labelledby="shared-title" hidden>
+        <h3 id="shared-title">Custom questions shared in this room</h3>
+        <ol id="shared-questions"></ol>
       </section>
       <div id="custom-prompt-field" hidden>
         <label for="custom-prompts">Your questions</label>

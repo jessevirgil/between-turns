@@ -189,6 +189,15 @@ h1, h2, p { margin: 0; }
 .restart-dialog { width: min(440px, calc(100% - 28px)); }
 .restart-dialog .picker-actions { margin-top: 20px; }
 .restart-dialog #restart-detail { font-size: 1rem; }
+#restart-wait, #restart-error { margin: 12px 0 0; }
+#restart-update {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #62371e;
+  background: #fbf4e3;
+  font-size: .93rem;
+}
 .game-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { DatabaseSync } from 'node:sqlite';
+import { localDatabase } from './local-db.mjs';
 import { parseArgs } from 'node:util';
 import { ASSET_TYPES } from './assets.mjs';
 import { createHandler } from './rooms.mjs';
@@ -16,21 +16,7 @@ const args = parseArgs({
 });
 const port = Number(args.values.port || process.env.PORT || 3000);
 const host = args.values.host || process.env.HOST || '0.0.0.0';
-const database = new DatabaseSync(':memory:');
-database.exec(await readFile(new URL('./drizzle/0000_rooms.sql', import.meta.url), 'utf8'));
-const DB = {
-  prepare(query) {
-    const statement = database.prepare(query);
-    return {
-      bind(...args) {
-        return {
-          first: async () => statement.get(...args),
-          run: async () => ({ meta: { changes: statement.run(...args).changes } }),
-        };
-      },
-    };
-  },
-};
+const { DB } = localDatabase();
 
 const assets = new Map();
 const handler = createHandler(assets);
@@ -45,7 +31,9 @@ createServer(async (incoming, outgoing) => {
     }
 
     const url = new URL(incoming.url, 'http://' + incoming.headers.host);
-    const options = { method: incoming.method, headers: incoming.headers };
+    const headers = new Headers(incoming.headers);
+    headers.set('CF-Connecting-IP', incoming.socket.remoteAddress || 'unavailable');
+    const options = { method: incoming.method, headers };
     if (incoming.method !== 'GET' && incoming.method !== 'HEAD') {
       options.body = Readable.toWeb(incoming);
       options.duplex = 'half';
