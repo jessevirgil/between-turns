@@ -5,6 +5,7 @@ const joinError = document.querySelector('#join-error');
 const createButtons = [...document.querySelectorAll('[data-create]')];
 const createError = document.querySelector('#landing-error');
 const roomPath = /^\/room\/([a-f0-9]{24})\/?$/;
+const previousOrigin = 'https://side-by-side-games.hometownrival.chatgpt.site';
 const catalogTools = document.querySelector('#catalog-tools');
 const catalogSearch = document.querySelector('#catalog-search');
 const catalogStyle = document.querySelector('#catalog-style');
@@ -84,7 +85,8 @@ joinForm.addEventListener('submit', (event) => {
   try {
     const input = joinInput.value.trim();
     const url = new URL(input, window.location.origin);
-    if (url.origin !== window.location.origin || !roomPath.test(url.pathname)) throw new Error();
+    const knownOrigin = url.origin === window.location.origin || url.origin === previousOrigin;
+    if (!knownOrigin || !roomPath.test(url.pathname)) throw new Error();
     window.location.assign(url.pathname);
   } catch {
     showMessage(joinError, 'Paste a room invite link from Between Turns.');

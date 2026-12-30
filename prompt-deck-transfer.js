@@ -3,7 +3,8 @@ import { normalizePromptQuestions } from './prompt-questions.js';
 export const MAX_DECK_NAME = 64;
 export const MAX_DECK_FILE_BYTES = 16 * 1024 * 1024;
 
-const FORMAT = 'side-by-side-prompt-decks';
+const FORMAT = 'between-turns-prompt-decks';
+const LEGACY_FORMAT = 'side-by-side-prompt-decks';
 const VERSION = 1;
 const SUFFIX = / \((?:[2-9]|[1-9]\d+)\)$/u;
 
@@ -49,7 +50,8 @@ function readFile(text) {
     throw new Error('This deck file isn’t valid JSON.');
   }
 
-  if (!hasFields(file, ['format', 'version', 'decks']) || file.format !== FORMAT || file.version !== VERSION) {
+  if (!hasFields(file, ['format', 'version', 'decks']) || file.version !== VERSION
+      || (file.format !== FORMAT && file.format !== LEGACY_FORMAT)) {
     throw new Error('This isn’t a supported Between Turns deck file.');
   }
   if (!Array.isArray(file.decks)) throw new Error('This deck file has an invalid deck list.');

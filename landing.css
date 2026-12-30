@@ -86,47 +86,7 @@ button:disabled {
 }
 
 .wordmark {
-  display: inline-flex;
-  align-items: center;
-  color: var(--ink);
-  font-family: var(--display);
   font-size: clamp(1.25rem, 2.7vw, 1.525rem);
-  font-weight: 675;
-  letter-spacing: -0.06em;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.wordmark-period {
-  color: #a65332;
-}
-
-.brand-mark {
-  position: relative;
-  width: 34px;
-  height: 26px;
-  flex: none;
-  margin-inline-end: 8px;
-}
-
-.brand-mark i {
-  position: absolute;
-  width: 18px;
-  height: 18px;
-  border: 2px solid var(--ink);
-  border-radius: 50%;
-}
-
-.brand-mark i:first-child {
-  top: 2px;
-  left: 1px;
-  background: #dce7d1;
-}
-
-.brand-mark i:last-child {
-  top: 7px;
-  left: 13px;
-  background: #f5ca74;
 }
 
 .join-button {
