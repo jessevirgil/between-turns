@@ -227,49 +227,12 @@ button:disabled {
 }
 
 .hero-art {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+  display: block;
   width: 100%;
-  min-height: 320px;
-  aspect-ratio: 1.46;
+  height: auto;
   border: 1px solid #cfd9c6;
   border-radius: 15px;
   background: #dce7d1;
-}
-
-.hero-art::before,
-.hero-art::after {
-  position: absolute;
-  aspect-ratio: 1;
-  content: '';
-}
-
-.hero-art::before {
-  inset: 16% 29% auto auto;
-  width: 38%;
-  border-radius: 22%;
-  background:
-    linear-gradient(90deg, transparent 31%, #a7b99d 31% 33%, transparent 33% 65%, #a7b99d 65% 67%, transparent 67%),
-    linear-gradient(transparent 31%, #a7b99d 31% 33%, transparent 33% 65%, #a7b99d 65% 67%, transparent 67%),
-    #f8f6e9;
-  box-shadow: 3px 9px 0 #9fb195;
-  transform: rotate(-12deg);
-}
-
-.hero-art::after {
-  inset: 51% 20% auto auto;
-  width: 11%;
-  border-radius: 50%;
-  background: #cc744d;
-  box-shadow: 0 5px 0 #995837, -120px -72px 0 #d6ad55, -120px -67px 0 #ae8b3f;
-}
-
-.hero-picture {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  background: url('/hero.webp') center center / cover no-repeat;
 }
 
 .games {
@@ -856,11 +819,6 @@ dialog .primary-button {
     margin-block: 15px 18px;
   }
 
-  .hero-art {
-    min-height: 280px;
-    aspect-ratio: 1.16;
-  }
-
   .wide-break {
     display: none;
   }
@@ -906,8 +864,6 @@ dialog .primary-button {
   }
 
   .hero-art {
-    min-height: 0;
-    aspect-ratio: 1.58;
     border-radius: 10px;
   }
 
