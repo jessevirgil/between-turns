@@ -1,10 +1,10 @@
 # Testing on Vercel and Neon
 
-Use this branch for a personal, non-commercial test with made-up content. Use a separate Vercel Hobby project named `between-turns-dev` and the existing Neon Free project of the same name. The live ChatGPT Site has its own build, database, saved browser data and invites. Leave the Site and its GitHub `main` branch as they are.
+Use only made-up content for testing. The `between-turns-dev` project uses the existing Vercel Pro workspace and a separate Neon Free project of the same name. The live ChatGPT Site has its own build, database, saved browser data and invites. Leave the Site and GitHub `main` as they are.
 
-## First deployment
+## Updating the test deployment
 
-Use Node.js 24 and a current Vercel CLI. Sign in with `vercel login` on a trusted computer. Check `vercel teams list --json` and the Vercel dashboard. **Confirm the selected team's plan is Hobby.** Personal profile billing can differ from the team plan. Stop if only Pro, a trial or a paid option is available. Never change an existing team's billing to run this test.
+Use Node.js 24 and a current Vercel CLI. Sign in with `vercel login` on a trusted computer. Check `vercel teams list --json` and the Vercel dashboard for the existing project. Test usage shares the Pro team's allowances and can incur overages. No new subscriptions or add-ons are needed.
 
 1. Check out the separate branch in a fresh directory. Use an explicit team slug throughout.
 
@@ -14,17 +14,16 @@ Use Node.js 24 and a current Vercel CLI. Sign in with `vercel login` on a truste
    npm ci
    npm run verify
    npm run build:vercel
-   TEAM='replace-with-your-hobby-team-slug'
-   vercel project create between-turns-dev --scope "$TEAM"
+   TEAM='replace-with-the-existing-pro-team-slug'
    vercel link --project between-turns-dev --scope "$TEAM" --yes
    vercel project inspect --scope "$TEAM"
    ```
 
-   If the name is taken, check ownership before proceeding. Link only the new, empty test project. Leave Git auto-deployment disconnected and use the manual deployment below. This keeps a push to `main` from becoming a Vercel release.
+   Confirm that the linked project is the existing test project. Leave Git auto-deployment disconnected and use the manual deployment below. This keeps a push to `main` from becoming a Vercel release.
 
-2. In Neon, open the existing `between-turns-dev` project in AWS US East (N. Virginia). Choose **Connect**, branch `development`, database `between_turns_dev` and role `between_turns_app`. Enable connection pooling. This database is already initialized. Skip Marketplace provisioning.
+2. Confirm the Vercel project already has a sensitive, server-only `DATABASE_URL` scoped to Production. Vercel calls this target Production because it owns the stable test URL. It is separate from the ChatGPT Site. Skip Marketplace provisioning.
 
-   In the Vercel test project, add the pooled TLS connection string as a sensitive, server-only `DATABASE_URL` in **Settings → Environment Variables**. Select Production for this project only. Vercel calls this target Production because it owns the stable test URL. It is separate from the ChatGPT Site. Keep the database owner's credentials out of Vercel. Never paste the connection string into source code, chat or a shell command.
+   If the variable needs to be restored, open the existing Neon project in AWS US East (N. Virginia). Choose **Connect**, branch `development`, database `between_turns_dev`, role `between_turns_app` and connection pooling. Store the pooled TLS URL directly in **Settings → Environment Variables** on the Vercel test project. Keep the database owner's credentials out of Vercel. Never paste the connection string into source code, chat or a shell command.
 
 3. Check the linked team and project once more. Deploy only from this branch and verify the assigned URL.
 
