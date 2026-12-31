@@ -7,18 +7,22 @@ import { checkDeployment } from '../scripts/smoke-vercel.mjs';
 import create from '../api/rooms.js';
 import action from '../api/rooms/[action].js';
 
-test('Neon connections require TLS, a provider hostname and a complete connection string', () => {
-  const base = 'postgresql://tester:synthetic@ep-example-pooler.us-east-1.aws.neon.tech/test';
+test('only the pooled Neon TLS connection for the test database and app role is accepted', () => {
+  const base = 'postgresql://between_turns_app:synthetic@ep-example-pooler.us-east-1.aws.neon.tech/between_turns_dev';
   const opts = neonOptions(base + '?sslmode=require&channel_binding=require&host=localhost');
   assert.equal(opts.host, 'ep-example-pooler.us-east-1.aws.neon.tech');
   assert.equal(opts.port, 5432);
-  assert.equal(opts.database, 'test');
+  assert.equal(opts.database, 'between_turns_dev');
+  assert.equal(opts.user, 'between_turns_app');
   assert.ok(opts.ssl.rejectUnauthorized && opts.enableChannelBinding);
   for (const invalid of [null, '', 'synthetic', base, base + '?sslmode=disable',
     base.replace('.neon.tech', '.neon.tech.example.org') + '?sslmode=require',
     base.replace(':synthetic', '') + '?sslmode=require',
-    base.replace('/test', '') + '?sslmode=require']) {
-    assert.throws(() => neonOptions(invalid), { message: 'Connect a separate Neon test database with TLS enabled.' });
+    base.replace('between_turns_app', 'between_turns_owner') + '?sslmode=require',
+    base.replace('-pooler', '') + '?sslmode=require',
+    base.replace('between_turns_dev', 'other_db') + '?sslmode=require',
+    base.replace('/between_turns_dev', '') + '?sslmode=require']) {
+    assert.throws(() => neonOptions(invalid), { message: 'Use the pooled Neon TLS URL for between_turns_app on between_turns_dev.' });
   }
 });
 

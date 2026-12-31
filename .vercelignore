@@ -2,6 +2,8 @@
 .openai/
 .git/
 .env*
+.neon
+.neon/
 .vercel/
 dist/
 outputs/
@@ -14,4 +16,6 @@ server.mjs
 build.mjs
 scripts/verify-worker.mjs
 scripts/smoke-vercel.mjs
+vercel/migrate.mjs
+vercel/schema.sql
 *.md

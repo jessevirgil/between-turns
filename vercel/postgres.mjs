@@ -6,9 +6,9 @@ export function neonOptions(connectionString) {
   try {
     const url = new URL(connectionString);
     if (['postgres:', 'postgresql:'].includes(url.protocol)
-      && /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.neon\.tech$/i.test(url.hostname)
-      && (!url.port || url.port === '5432') && url.username && url.password
-      && /^\/[^/]+$/.test(url.pathname)
+      && /^[a-z0-9-]+-pooler(?:\.[a-z0-9-]+)*\.neon\.tech$/i.test(url.hostname)
+      && (!url.port || url.port === '5432') && url.password
+      && url.username === 'between_turns_app' && url.pathname === '/between_turns_dev'
       && ['require', 'verify-full'].includes(url.searchParams.get('sslmode'))) {
       return {
         host: url.hostname, port: 5432,
@@ -22,7 +22,7 @@ export function neonOptions(connectionString) {
   } catch {
     // URL parsing errors may contain the entire connection string.
   }
-  throw new Error('Connect a separate Neon test database with TLS enabled.');
+  throw new Error('Use the pooled Neon TLS URL for between_turns_app on between_turns_dev.');
 }
 
 export function neonPool(connectionString) {

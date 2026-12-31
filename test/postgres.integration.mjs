@@ -40,6 +40,29 @@ test.after(async () => {
   try { if (created) await admin.query('DROP DATABASE ' + name); } finally { await admin.end(); }
 });
 
+test('the build check accepts only a restricted login with all four operations on both tables', async () => {
+  const check = await readFile(new URL('../vercel/check-access.sql', import.meta.url), 'utf8');
+  const client = await pool.connect();
+  const ready = async () => (await client.query(check)).rows[0].ready;
+  try {
+    await client.query('BEGIN');
+    assert.equal(await ready(), false, 'owner credentials should fail');
+    // This role and its grants exist only within the test transaction.
+    await client.query('CREATE ROLE ' + name + ' NOLOGIN');
+    await client.query('GRANT USAGE ON SCHEMA between_turns_dev TO ' + name);
+    await client.query('GRANT SELECT, INSERT, UPDATE ON ' + tables + ' TO ' + name);
+    await client.query('SET LOCAL ROLE ' + name);
+    assert.equal(await ready(), false, 'deletion is required to close rooms');
+    await client.query('RESET ROLE');
+    await client.query('GRANT DELETE ON ' + tables + ' TO ' + name);
+    await client.query('SET LOCAL ROLE ' + name);
+    assert.equal(await ready(), true);
+  } finally {
+    await client.query('ROLLBACK');
+    client.release();
+  }
+});
+
 test('test pages and two independent functions share only the new PostgreSQL rooms', async () => {
   const handlers = [api(), api()];
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url)));

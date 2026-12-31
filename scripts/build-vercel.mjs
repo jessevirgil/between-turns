@@ -1,6 +1,5 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { ASSET_TYPES } from '../assets.mjs';
-import { migrate } from '../vercel/migrate.mjs';
 import { neonPool } from '../vercel/postgres.mjs';
 
 const output = new URL('../public-dev/', import.meta.url);
@@ -18,14 +17,16 @@ const noticeStyle = `
 .test-notice strong { margin-right: .4rem; font-weight: 800; }
 `;
 
-// Don't let local builds use a developer's ambient database credentials.
-// On Vercel the build must finish setting up Neon before a release goes live.
+// Apply schema.sql separately with the database owner. A deployment only
+// checks the restricted app login. Local builds need no database secrets.
 if (process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'development') {
+  const check = await readFile(new URL('../vercel/check-access.sql', import.meta.url), 'utf8');
   const pool = neonPool(process.env.DATABASE_URL);
   try {
-    await migrate(pool);
+    const { rows } = await pool.query(check);
+    if (rows[0]?.ready !== true) throw new Error('Unexpected database permissions.');
   } catch {
-    throw new Error('Could not initialize the test database. Check the Neon connection and role.');
+    throw new Error('Test database check failed. Verify the Neon connection, schema and app permissions.');
   } finally {
     await pool.end();
   }
