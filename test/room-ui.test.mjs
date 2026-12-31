@@ -470,12 +470,13 @@ test('pasted invitations accept normal messages and omitted schemes, but reject 
   }
   for (const text of [path, origin + path, invite, origin + invite, 'Join ' + origin + invite + '.',
     'test.invalid' + path, 'Join me! ' + origin + path + '.',
-    '(test.invalid' + path + ')', 'Join:\n' + origin + path,
-    'https://side-by-side-games.hometownrival.chatgpt.site' + path + '?abc=123']) {
+    '(test.invalid' + path + ')', 'Join:\n' + origin + path]) {
     assert.equal(join(text), invite, text);
     assert.equal(find('#join-input').value, '');
   }
-  for (const text of ['https://example.com' + path, 'test.invalid.example.com' + path, 'https://example.com' + invite,
+  for (const text of ['https://side-by-side-games.hometownrival.chatgpt.site' + path + '?abc=123',
+    'https://between-turns.hometownrival.chatgpt.site' + invite,
+    'https://between-turns-dev.vercel.app' + invite, 'https://example.com' + path, 'test.invalid.example.com' + path, 'https://example.com' + invite,
     origin + invite + '?x', origin + invite + ' ' + origin + path.replace('1', '3'),
     'https://user@test.invalid' + path, 'test.invalid/room/x', origin + path + ' ' + origin + path.replace('0', '3')]) {
     assert.equal(join(text), null, text);

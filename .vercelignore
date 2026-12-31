@@ -9,12 +9,15 @@ dist/
 outputs/
 node_modules/
 public-dev/
+public-vercel/
 test/
 drizzle/
 local-db.mjs
 server.mjs
 build.mjs
-scripts/verify-worker.mjs
+retired/
+scripts/verify-rooms.mjs
+scripts/verify-retired.mjs
 scripts/smoke-vercel.mjs
 vercel/migrate.mjs
 vercel/schema.sql

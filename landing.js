@@ -5,7 +5,6 @@ const joinError = document.querySelector('#join-error');
 const createButtons = [...document.querySelectorAll('[data-create]')];
 const createError = document.querySelector('#landing-error');
 const legacyPath = /^\/room\/([a-f0-9]{24})\/?$/;
-const previousOrigin = 'https://side-by-side-games.hometownrival.chatgpt.site';
 const isTestSite = document.documentElement.hasAttribute('data-test-site');
 const catalogTools = document.querySelector('#catalog-tools');
 const catalogSearch = document.querySelector('#catalog-search');
@@ -70,7 +69,6 @@ document.querySelectorAll('[data-close-join]').forEach((button) => {
 
 function invitePath(value) {
   const origins = [new URL(window.location.origin)];
-  if (!isTestSite) origins.push(new URL(previousOrigin));
   const input = value.trim();
   const paths = new Set();
   // Single-line fields strip line breaks, so a pasted "Join:\nhttps://…" may
@@ -108,8 +106,8 @@ joinForm.addEventListener('submit', (event) => {
   }
   else {
     showMessage(joinError, isTestSite
-      ? 'Paste an invite from this test site. Live rooms open on the original site.'
-      : 'Paste a room invite link from Between Turns.');
+      ? 'Paste an invite from this test site. Open live invites directly.'
+      : 'Paste a link from this site. If it’s an old invite, ask the host for a new link.');
     joinInput.focus();
   }
 });

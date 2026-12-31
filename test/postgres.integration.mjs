@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
-import { testSiteHandler } from '../vercel/handler.mjs';
+import { vercelHandler } from '../vercel/handler.mjs';
 import { migrate } from '../vercel/migrate.mjs';
 import { postgresDatabase } from '../vercel/postgres.mjs';
 import { scheduledCleanup } from '../room-limits.mjs';
-import { checkDeployment } from '../scripts/smoke-vercel.mjs';
+import { siteTarget, schemaSql } from '../vercel/environment.mjs';
+import { exerciseRoom, checkDeployment } from '../scripts/smoke-vercel.mjs';
 
 const origin = 'https://test.invalid';
 const options = { host: process.env.PGHOST, database: 'postgres' };
@@ -19,13 +20,14 @@ const name = 'bt_test_' + randomBytes(8).toString('hex');
 const pool = new pg.Pool({ ...options, database: name });
 let created = false;
 const db = postgresDatabase(pool);
-const api = clock => testSiteHandler(() => db, clock);
+const api = clock => vercelHandler(() => db, clock);
 const route = (action = '', data = {}, headers = {}) =>
   new Request(origin + '/api/rooms' + action, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...headers },
     body: JSON.stringify(data),
   });
-const tables = 'between_turns_dev.rooms, between_turns_dev.room_creation_limits';
+const { live, schema } = siteTarget();
+const tables = schemaSql('between_turns.rooms, between_turns.room_creation_limits');
 
 test.before(async () => {
   await admin.query('CREATE DATABASE ' + name);
@@ -41,7 +43,7 @@ test.after(async () => {
 });
 
 test('the build check accepts only a restricted login with all four operations on both tables', async () => {
-  const check = await readFile(new URL('../vercel/check-access.sql', import.meta.url), 'utf8');
+  const check = schemaSql(await readFile(new URL('../vercel/check-access.sql', import.meta.url), 'utf8'));
   const client = await pool.connect();
   const ready = async () => (await client.query(check)).rows[0].ready;
   try {
@@ -49,7 +51,7 @@ test('the build check accepts only a restricted login with all four operations o
     assert.equal(await ready(), false, 'owner credentials should fail');
     // This role and its grants exist only within the test transaction.
     await client.query('CREATE ROLE ' + name + ' NOLOGIN');
-    await client.query('GRANT USAGE ON SCHEMA between_turns_dev TO ' + name);
+    await client.query('GRANT USAGE ON SCHEMA ' + schema + ' TO ' + name);
     await client.query('GRANT SELECT, INSERT, UPDATE ON ' + tables + ' TO ' + name);
     await client.query('SET LOCAL ROLE ' + name);
     assert.equal(await ready(), false, 'deletion is required to close rooms');
@@ -63,7 +65,7 @@ test('the build check accepts only a restricted login with all four operations o
   }
 });
 
-test('test pages and two independent functions share only the new PostgreSQL rooms', async () => {
+test('built pages and two independent functions share only the new PostgreSQL rooms', async () => {
   const handlers = [api(), api()];
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url)));
   const headers = Object.fromEntries(config.headers[0].headers.map(({ key, value }) => [key, value]));
@@ -71,10 +73,19 @@ test('test pages and two independent functions share only the new PostgreSQL roo
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/api/')) return handlers[Number(pathname !== '/api/rooms')](request);
     const path = pathname === '/' ? '/index.html' : config.rewrites.find(r => r.source === pathname).destination;
-    return new Response(await readFile(new URL('../public-dev' + path, import.meta.url)), { headers });
+    return new Response(await readFile(new URL('../public-vercel' + path, import.meta.url)), { headers });
   };
-  await checkDeployment(origin, send);
-  assert.equal((await pool.query('SELECT * FROM between_turns_dev.rooms')).rowCount, 0);
+  if (live) {
+    for (const path of ['/', '/room']) {
+      const html = await (await send(new Request(origin + path))).text();
+      assert.doesNotMatch(html, /data-test-site|Test site|Test · |Use made-up information/);
+      assert.match(html, /Between Turns/);
+    }
+    await exerciseRoom(origin, send);
+  } else {
+    await checkDeployment(origin, send);
+  }
+  assert.equal((await pool.query(`SELECT * FROM ${schema}.rooms`)).rowCount, 0);
   assert.deepEqual((await pool.query('SELECT * FROM public.rooms')).rows, [{ id: 'untouched' }]);
 });
 
@@ -89,7 +100,7 @@ test('TLS termination preserves same-origin POSTs without trusting a supplied ho
   assert.equal((await create('http://test.invalid', origin, 'https', 'test.invalid')).status, 201);
   assert.equal((await create('http://test.invalid', 'https://other.invalid', 'https', 'other.invalid')).status, 403);
   assert.equal((await create(origin, 'http://test.invalid', 'http', 'test.invalid')).status, 403);
-  assert.equal((await pool.query('SELECT 1 FROM between_turns_dev.rooms')).rowCount, 1);
+  assert.equal((await pool.query(`SELECT 1 FROM ${schema}.rooms`)).rowCount, 1);
 });
 
 test('concurrent guest joins and simultaneous moves cannot claim the same slot twice', async () => {
@@ -104,7 +115,7 @@ test('concurrent guest joins and simultaneous moves cannot claim the same slot t
   const move = index => route('/move', { token, version: room.version, move: { index } }, headers);
   const attempts = await Promise.all([first(move(0)), second(move(1))]);
   assert.deepEqual(attempts.map(r => r.status).sort(), [200, 409]);
-  const saved = (await pool.query('SELECT * FROM between_turns_dev.rooms')).rows[0];
+  const saved = (await pool.query(`SELECT * FROM ${schema}.rooms`)).rows[0];
   assert.equal(saved.revision, 2);
 });
 
@@ -118,7 +129,7 @@ test('network limit is atomic across functions, ignores spoofed CF headers and s
   const results = await Promise.all(requests);
   assert.equal(results.filter(r => r.status === 201).length, 12);
   assert.equal(results.filter(r => r.status === 429 && r.headers.get('Retry-After') === '60').length, 4);
-  const limits = await pool.query('SELECT * FROM between_turns_dev.room_creation_limits');
+  const limits = await pool.query(`SELECT * FROM ${schema}.room_creation_limits`);
   assert.equal(limits.rowCount, 1);
   assert.equal(limits.rows[0].creations, 12);
   assert.ok(!JSON.stringify(limits.rows).includes('192.0.2.'));
@@ -143,17 +154,17 @@ test('a room expires after two idle hours even with no sweep, and the four-hour 
   assert.equal(capped.room.remainingMs, 1.5 * hour);
   now += 1.5 * hour;
   assert.ok([404, 410].includes((await act(active)).status));
-  assert.equal((await pool.query('SELECT * FROM between_turns_dev.rooms')).rowCount, 0);
+  assert.equal((await pool.query(`SELECT * FROM ${schema}.rooms`)).rowCount, 0);
 });
 
 test('cleanup rechecks the deadline after waiting for a concurrent extension', async () => {
   const writer = await pool.connect();
   const deadline = Date.now() + 7_200_000;
-  await writer.query("INSERT INTO between_turns_dev.rooms VALUES ('racing', 0, 0, '{}')");
+  await writer.query(`INSERT INTO ${schema}.rooms VALUES ('racing', 0, 0, '{}')`);
   await writer.query('BEGIN');
   let purge;
   try {
-    await writer.query('UPDATE between_turns_dev.rooms SET expires_at = $1 WHERE id = $2', [deadline, 'racing']);
+    await writer.query(`UPDATE ${schema}.rooms SET expires_at = $1 WHERE id = $2`, [deadline, 'racing']);
     purge = scheduledCleanup(null, { DB: db });
     // Wait until the cleanup really is blocked on this transaction.
     let waiting = false;
@@ -169,18 +180,18 @@ test('cleanup rechecks the deadline after waiting for a concurrent extension', a
     writer.release(true);
     await purge;
   }
-  const rows = await pool.query('SELECT expires_at FROM between_turns_dev.rooms');
+  const rows = await pool.query(`SELECT expires_at FROM ${schema}.rooms`);
   assert.equal(Number(rows.rows[0].expires_at), deadline);
 });
 
 test('a failed batch rolls back both tables and cleanup drains multiple batches', async () => {
-  await pool.query("INSERT INTO between_turns_dev.rooms SELECT n::text, 0, 0, '{}' FROM generate_series(1, 201) n");
-  await pool.query("INSERT INTO between_turns_dev.room_creation_limits VALUES ('old', 0, 1)");
+  await pool.query(`INSERT INTO ${schema}.rooms SELECT n::text, 0, 0, '{}' FROM generate_series(1, 201) n`);
+  await pool.query(`INSERT INTO ${schema}.room_creation_limits VALUES ('old', 0, 1)`);
   await assert.rejects(db.batch([
     db.prepare('DELETE FROM rooms WHERE expires_at <= ?').bind(1),
     db.prepare('DELETE FROM room_creation_limits WHERE missing_column = ?').bind(1),
   ]));
-  assert.equal((await pool.query('SELECT 1 FROM between_turns_dev.rooms')).rowCount, 201);
+  assert.equal((await pool.query(`SELECT 1 FROM ${schema}.rooms`)).rowCount, 201);
   await scheduledCleanup(null, { DB: db });
   for (const table of tables.split(', ')) assert.equal((await pool.query('SELECT 1 FROM ' + table)).rowCount, 0);
 });

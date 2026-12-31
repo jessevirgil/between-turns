@@ -1,3 +1,3 @@
-import { testSiteHandler } from '../vercel/handler.mjs';
+import { vercelHandler } from '../vercel/handler.mjs';
 
-export default { fetch: testSiteHandler() };
+export default { fetch: vercelHandler() };

@@ -1,6 +1,8 @@
 # Between Turns
 
-This branch, `vercel-neon-dev`, is the isolated test version. Read [Testing on Vercel and Neon](VERCEL.md) before deploying. Use made-up examples only. The existing ChatGPT Site continues to use its own build and database.
+[Play Between Turns](https://betweenturns.vercel.app/) on Vercel. The [test site](https://between-turns-dev.vercel.app/) has its own Neon database. Use made-up examples there. See [deployment notes](VERCEL.md).
+
+The old ChatGPT Site no longer runs games. Create a new room and send a fresh invite. To move saved decks, open the [old deck page](https://between-turns.hometownrival.chatgpt.site/decks) in the original browser and choose **Export all decks**. In a new room choose **Set up prompts**, **Custom prompts**, **Saved decks**, then **Import decks**. Keep the exported file private.
 
 A browser game room for two people. No account or download is needed. For voice or video, keep your usual call open.
 
@@ -55,10 +57,10 @@ Use Node.js 24. Run `npm ci`, then `npm start` and open `http://localhost:3000`.
 
 Run `npm test` to check the games and guides, two-player room requests, and the interface in simulated browser tabs. The server and tests apply migrations from `drizzle/meta/_journal.json` in order.
 
-## Build for Codex Sites
+## Hosting and retention
 
-Run `npm ci` and `npm run verify` to run the test suite, build the Worker and verify every bundled asset and game with a synthetic pair of players. The `dist/` directory contains the Worker, hosting manifest, and SQLite migrations. The hosted app uses a D1 binding named `DB` so both players see the same room.
+GitHub `main` holds the production source. Run `npm run verify` for local checks. The Vercel build serves the game. `npm run build:retired` builds only the migration page for the old address.
 
-Expired links immediately lose access. Visits and room requests trigger cleanup of expired records in batches of 100. The local server also runs cleanup every minute. The Worker includes an internal scheduled handler, which needs a separate platform trigger for unattended cleanup. With no traffic and no trigger, expired records can remain in storage until the next request.
+Expired links lose access immediately. API traffic triggers cleanup in batches of 100. Without traffic, expired rows can remain until another request. The local server also runs cleanup every minute.
 
 Room creation is limited to 12 starts per network address per clock minute. Joining and playing are unaffected. The counter uses a per-minute hash of the address supplied by the edge, or the local socket address in development. Requests without an address share one counter. The app stores no raw address in the counter table. A blocked creation returns HTTP 429 with a `Retry-After` header.

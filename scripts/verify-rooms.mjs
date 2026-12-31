@@ -1,13 +1,17 @@
-// Exercise the packaged Worker with migrated, in-memory storage only.
+// Exercise the shared room handler with migrated, in-memory storage only.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import worker from '../dist/server/index.js';
+import { createHandler } from '../rooms.mjs';
+import { scheduledCleanup } from '../room-limits.mjs';
 import { ASSET_TYPES } from '../assets.mjs';
 import { localDatabase } from '../local-db.mjs';
 import { GAME_IDS } from '../rules.mjs';
 
 const origin = 'https://test.invalid';
 const env = localDatabase();
+const assets = new Map(Array.from(ASSET_TYPES, ([path, type]) =>
+  [path, { type, body: readFileSync(new URL('..' + path, import.meta.url)) }]));
+const worker = { fetch: createHandler(assets), scheduled: scheduledCleanup };
 const request = (path, init) => worker.fetch(new Request(origin + path, init), env);
 
 for (const [path, type] of ASSET_TYPES) {
@@ -78,5 +82,5 @@ env.database.prepare('INSERT INTO rooms VALUES (?,0,0,?)').run('expired', '{}');
 await worker.scheduled({}, env);
 assert.equal(env.database.prepare('SELECT COUNT(*) AS n FROM rooms').get().n, 0);
 env.database.close();
-console.log('Verified packaged Worker with %d assets and %d games, rejoin, prompt visibility, closure and cleanup.',
+console.log('Verified shared room handler with %d assets and %d games, rejoin, prompt visibility, closure and cleanup.',
   ASSET_TYPES.size, GAME_IDS.length);

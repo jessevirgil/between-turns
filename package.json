@@ -10,11 +10,12 @@
     "start": "node server.mjs",
     "dev": "node server.mjs",
     "test": "node --test \"test/*.test.mjs\"",
-    "build": "node build.mjs",
+    "build": "npm run build:vercel",
+    "build:retired": "node build.mjs",
     "build:vercel": "node scripts/build-vercel.mjs",
     "test:postgres": "node --test test/postgres.integration.mjs",
     "smoke:vercel": "node scripts/smoke-vercel.mjs",
-    "verify": "npm test && npm run build && node scripts/verify-worker.mjs"
+    "verify": "npm test && node scripts/verify-rooms.mjs && npm run build && npm run build:retired && node scripts/verify-retired.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

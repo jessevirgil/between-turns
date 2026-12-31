@@ -13,7 +13,7 @@ function getDatabase() {
   return database;
 }
 
-export function testSiteHandler(getDB = getDatabase, clock = Date.now) {
+export function vercelHandler(getDB = getDatabase, clock = Date.now) {
   const handle = createHandler(new Map(), clock);
   return async function fetch(request) {
     const url = new URL(request.url);
@@ -29,7 +29,7 @@ export function testSiteHandler(getDB = getDatabase, clock = Date.now) {
     try {
       DB = getDB();
     } catch {
-      return Response.json({ error: 'The test database is unavailable.' }, {
+      return Response.json({ error: 'Rooms are temporarily unavailable. Please try again.' }, {
         status: 503, headers: { 'Cache-Control': 'no-store' },
       });
     }

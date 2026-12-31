@@ -1,14 +1,16 @@
 import pg from 'pg';
+import { siteTarget } from './environment.mjs';
 
 // Build the connection options explicitly. URL options must never turn off
 // certificate checks or redirect a connection to another host or a socket.
-export function neonOptions(connectionString) {
+export function neonOptions(connectionString, target) {
+  const { schema } = siteTarget(target);
   try {
     const url = new URL(connectionString);
     if (['postgres:', 'postgresql:'].includes(url.protocol)
       && /^[a-z0-9-]+-pooler(?:\.[a-z0-9-]+)*\.neon\.tech$/i.test(url.hostname)
       && (!url.port || url.port === '5432') && url.password
-      && url.username === 'between_turns_app' && url.pathname === '/between_turns_dev'
+      && url.username === 'between_turns_app' && url.pathname === '/' + schema
       && ['require', 'verify-full'].includes(url.searchParams.get('sslmode'))) {
       return {
         host: url.hostname, port: 5432,
@@ -22,12 +24,12 @@ export function neonOptions(connectionString) {
   } catch {
     // URL parsing errors may contain the entire connection string.
   }
-  throw new Error('Use the pooled Neon TLS URL for between_turns_app on between_turns_dev.');
+  throw new Error('Use the pooled Neon TLS URL for between_turns_app on ' + schema + '.');
 }
 
 export function neonPool(connectionString) {
   const pool = new pg.Pool(neonOptions(connectionString));
-  pool.on('error', () => console.error('Test database connection closed.'));
+  pool.on('error', () => console.error('Database connection closed.'));
   return pool;
 }
 
@@ -52,11 +54,12 @@ const changed = result => ({ meta: { changes: result.rowCount } });
 // Only the fixed, parameterized room statements in rooms.mjs and
 // room-limits.mjs use this adapter. Qualify both tables on every request
 // because Neon pooler connections don't retain a session search_path.
-export function postgresDatabase(pool) {
+export function postgresDatabase(pool, target) {
+  const { schema } = siteTarget(target);
   return {
     prepare(sql) {
       let index = 0;
-      const text = sql.replace(/\b(rooms|room_creation_limits)\b/g, 'between_turns_dev.$1')
+      const text = sql.replace(/\b(rooms|room_creation_limits)\b/g, schema + '.$1')
         .replace(/\?/g, () => '$' + ++index);
       return {
         bind(...values) {
