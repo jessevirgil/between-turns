@@ -73,7 +73,7 @@ test('stories cover the five strengths without repeats, scoring or a profile', (
 const wood = 'wildwood-cards';
 function card(id, suit, rank) { return { id, suit, rank }; }
 
-test('Wildwood validates special cards, turn ownership and legal matches before making any changes', () => {
+test('Un validates special cards, turn ownership and legal matches before making any changes', () => {
   const state = {
     ...createGame(wood), suit: 'wave', pile: [card(0, 'wave', 4)],
     hands: [[card(1, null, 'rainbow'), card(2, 'sun', 4), card(3, 'leaf', 3)], [card(4, 'wave', 'hop')]],
@@ -95,7 +95,7 @@ test('Wildwood validates special cards, turn ownership and legal matches before 
   assert.equal(playMove(wood, state, 0, { action: 'play', card: 2 }), false);
 });
 
-test('Wildwood recycles the discard pile while preserving the Rainbow color, then handles consecutive passes', () => {
+test('Un recycles the discard pile while preserving the Wild color, then handles consecutive passes', () => {
   const state = {
     ...createGame(wood), suit: 'bloom', stock: [], pile: [card(0, 'sun', 5), card(1, null, 'rainbow')],
     hands: [[card(2, 'wave', 3)], [card(3, 'leaf', 5)]],
@@ -111,4 +111,85 @@ test('Wildwood recycles the discard pile while preserving the Rainbow color, the
   assert.equal(state.result, null);
   assert.ok(playMove(wood, state, 0, { action: 'draw' }));
   assert.equal(state.result, 'draw');
+});
+
+test('Un deals seven private cards each and starts with a number from an original four-color deck', () => {
+  const state = createGame(wood, 1);
+  assert.deepEqual(state.hands.map(hand => hand.length), [7, 7]);
+  assert.equal(typeof state.pile[0].rank, 'number');
+  const deck = [...state.stock, ...state.hands.flat(), ...state.pile];
+  assert.equal(new Set(deck.map(c => c.id)).size, deck.length);
+  for (const suit of ['sun', 'bloom', 'wave', 'leaf']) {
+    const ranks = new Set(deck.filter(c => c.suit === suit).map(c => c.rank));
+    assert.deepEqual(ranks, new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 'hop', '+2']));
+  }
+  assert.ok(deck.some(c => c.rank === 'rainbow'));
+  assert.equal(gameView(wood, state, 0).canDraw, false);
+});
+
+test('Un lets only the drawing player play an immediate match or pass, even after a reload', () => {
+  const start = {
+    ...createGame(wood), suit: 'sun', pile: [card(0, 'sun', 0)],
+    hands: [[card(1, 'wave', 7)], [card(2, 'leaf', 8)]],
+    stock: [card(3, 'bloom', 9), card(4, 'leaf', 0)],
+  };
+  assert.ok(playMove(wood, start, 0, { action: 'draw' }));
+  const state = JSON.parse(JSON.stringify(start));
+  assert.equal(state.turn, 0);
+  const other = gameView(wood, state, 1);
+  assert.deepEqual(other.lastMove, { kind: 'draw', player: 0 });
+  assert.equal(other.canPass, false);
+  assert.deepEqual(other.playable, []);
+  const mine = gameView(wood, state, 0);
+  assert.deepEqual(mine.playable, [4]);
+  assert.equal(mine.canDraw, false);
+  assert.equal(mine.canPass, true);
+  assert.equal(playMove(wood, state, 1, { action: 'pass' }), false);
+  assert.equal(playMove(wood, state, 0, { action: 'draw' }), false);
+  assert.equal(playMove(wood, state, 0, { action: 'play', card: 1 }), false);
+  assert.deepEqual(state, start);
+  assert.ok(playMove(wood, state, 0, { action: 'pass' }));
+  assert.equal(state.turn, 1);
+  assert.equal(state.hands[0].length, 2);
+  assert.equal(playMove(wood, state, 1, { action: 'pass' }), false);
+  assert.ok(playMove(wood, state, 1, { action: 'draw' }));
+  assert.equal(state.turn, 0);
+  assert.equal(gameView(wood, state, 0).canPass, false);
+  assert.ok(playMove(wood, start, 0, { action: 'play', card: 4 }));
+  assert.equal(start.turn, 1);
+  assert.equal(start.suit, 'leaf');
+  assert.equal(start.hands[0].length, 1);
+});
+
+test('Un matches actions across colors, skips a turn and refills between the two draws', () => {
+  const state = {
+    ...createGame(wood), suit: 'wave', stock: [card(8, 'leaf', 9)], pile: [card(0, 'wave', 'hop')],
+    hands: [[card(1, 'sun', 'hop'), card(2, 'sun', '+2'), card(3, 'bloom', 4)], [card(4, 'leaf', '+2')]],
+  };
+  assert.ok(playMove(wood, state, 0, { action: 'play', card: 1 }));
+  assert.equal(state.turn, 0);
+  assert.equal(state.lastMove.turnEnded, true);
+  assert.ok(playMove(wood, state, 0, { action: 'play', card: 2 }));
+  assert.equal(state.turn, 1);
+  assert.equal(state.hands[1].length, 3);
+  assert.equal(state.lastMove.drawCount, 2);
+  assert.deepEqual(state.pile, [card(2, 'sun', '+2')]);
+  assert.ok(playMove(wood, state, 1, { action: 'play', card: 4 }));
+  assert.equal(state.hands[0].length, 3);
+  assert.equal(state.turn, 0);
+  assert.equal(state.suit, 'leaf');
+});
+
+test('Un still accepts a +1 left in an older saved hand and ends on the last card', () => {
+  const state = {
+    ...createGame(wood), suit: 'leaf', pile: [card(0, 'leaf', 4)], stock: [card(4, 'bloom', 6)],
+    hands: [[card(1, 'leaf', 'grow'), card(2, 'leaf', '+2')], [card(3, 'wave', 1)]],
+  };
+  assert.ok(playMove(wood, state, 0, { action: 'play', card: 1 }));
+  assert.equal(state.hands[1].length, 2);
+  assert.ok(playMove(wood, state, 1, { action: 'draw' }));
+  assert.ok(playMove(wood, state, 1, { action: 'pass' }));
+  assert.ok(playMove(wood, state, 0, { action: 'play', card: 2 }));
+  assert.equal(state.winner, 0);
+  assert.equal(state.hands[1].length, 3);
 });

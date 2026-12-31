@@ -24,12 +24,13 @@ export const gameGuides = {
     end: "Either of you can choose “Finish” at any time. Pick “New round” for a fresh story.",
   },
   "wildwood-cards": {
-    goal: "Be the first to play every card in your hand.",
+    goal: "You each start with seven cards. Be the first to play them all.",
     steps: [
-      "Play a card that matches the color, number or action in the middle. Each color has its own picture.",
-      "Hop gives you another turn. +1 gives your partner one extra card, then it’s their turn.",
-      "A Rainbow always fits. Pick the color to play next.",
-      "No match? Draw one card. Your turn ends, even if the new card fits.",
+      "Tap a card that matches the color, number or action in the middle. Each color has its own picture.",
+      "Skip lets you play again. Draw Two (+2) gives your partner two cards, then they take their turn.",
+      "A Wild fits any time. Pick the next color.",
+      "No match? Draw one. If it fits, you can play it now or tap “Pass.” Otherwise your turn ends.",
+      "Down to one card? Say “Un!” It means “one” in French. You can also let the game say it for you.",
     ],
     end: "The first player with an empty hand wins. If you both have to pass, it’s a tie.",
   },
@@ -196,6 +197,15 @@ export const gameGuides = {
       "A block with a star may give you a question. You can always pass.",
     ],
     end: "The round ends when the tower falls. Choose “New round” to build it back up and try again.",
+  },
+  "ultimate-tic-tac-toe": {
+    goal: "Win three small boards in a line across, down or on a slant.",
+    steps: [
+      "You’re X or O. On every turn, tap an empty square on any open board. You can switch boards whenever you like.",
+      "Get three of your marks in a line to win that board. It closes and shows your mark.",
+      "A full board with no winner closes as a tie. It doesn’t count for either player.",
+    ],
+    end: "The first player to win three boards in a line wins the game. If all nine close without a line, it’s a tie.",
   },
   "word-guess": {
     goal: "Figure out the hidden word together.",

@@ -6,7 +6,8 @@ import { gameClients as conversationGames } from "./extra-conversation-client.js
 import { gameClients as sessionGames } from "./extra-session-client.js";
 import { gameClients as scenes } from "./scene-client.js";
 import { strengths } from "./strengths-client.js";
-import { wildwood } from "./wildwood-client.js";
+import { un } from "./wildwood-client.js";
+import { ultimate } from "./ultimate-client.js";
 import { setupPrompts } from "./room-prompts.js";
 import { gameGuides } from "./game-guides.js";
 import { restartWarning } from "./room-guidance.js";
@@ -57,7 +58,8 @@ const games = {
   ...sessionGames,
   ...scenes,
   "discover-your-strengths": strengths,
-  "wildwood-cards": wildwood,
+  "wildwood-cards": un,
+  "ultimate-tic-tac-toe": ultimate,
 };
 
 const symbols = {
@@ -760,11 +762,12 @@ const gameOptions = Object.entries(games).sort(([, a], [, b]) => a.title.localeC
   current.setAttribute("aria-hidden", "true");
   option.append(input, fragmentElement("span", "", game.title), current);
   get("game-options").append(option);
-  return { option, input, current, searchText: (game.title + " " + game.kind).toLowerCase() };
+  const searchText = [game.title, game.kind, game.keywords].join(" ").toLowerCase().replaceAll("-", " ");
+  return { option, input, current, searchText };
 });
 
 function filterGames() {
-  const query = gameSearch.value.trim().toLowerCase();
+  const query = gameSearch.value.trim().toLowerCase().replaceAll("-", " ");
   let visible = 0;
   for (const { option, input, searchText } of gameOptions) {
     option.hidden = !searchText.includes(query);

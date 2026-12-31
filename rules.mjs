@@ -6,11 +6,12 @@ import { gameRules as conversationGames } from './extra-conversation-rules.mjs';
 import { gameRules as sessionGames } from './extra-session-rules.mjs';
 import { gameRules as scenes } from './scene-rules.mjs';
 import { strengths } from './strengths-rules.mjs';
-import { wildwood } from './wildwood-rules.mjs';
+import { un } from './wildwood-rules.mjs';
 
 const additionalGames = {
+  'ultimate-tic-tac-toe': { create: createUltimate, move: playUltimate, view: ultimateView },
   ...wordGames, ...boardGames, ...creativeGames, ...classicGames, ...conversationGames, ...sessionGames,
-  ...scenes, 'discover-your-strengths': strengths, 'wildwood-cards': wildwood,
+  ...scenes, 'discover-your-strengths': strengths, 'wildwood-cards': un,
 };
 export const GAME_IDS = Object.freeze([
   'tic-tac-toe', 'four-in-a-row', 'word-guess', 'tile-match', ...Object.keys(additionalGames),
@@ -133,6 +134,46 @@ function playBoard(state, player, index, rules) {
     state.turn = 1 - player;
   }
   return true;
+}
+
+function createUltimate(round) {
+  return {
+    ...round, boards: Array.from({ length: 9 }, () => Array(9).fill(null)),
+    owners: Array(9).fill(null), winning: [], lastLine: [],
+  };
+}
+
+function playUltimate(state, player, { board, index }) {
+  // Any open board is fair game on every turn, regardless of the previous square.
+  if (!Number.isInteger(board) || state.owners[board] !== null ||
+      !Number.isInteger(index) || state.boards[board][index] !== null) return false;
+  const cells = state.boards[board];
+  cells[index] = player;
+  state.lastMove = { board, index };
+  state.lastLine = winningLine(cells, index, TIC_TAC_TOE);
+  if (state.lastLine.length) {
+    state.owners[board] = player;
+    state.lastMove.event = 'match';
+    state.winning = winningLine(state.owners, board, TIC_TAC_TOE);
+  } else if (!cells.includes(null)) {
+    state.owners[board] = 'draw';
+  }
+  if (state.winning.length) {
+    state.result = 'won';
+    state.winner = player;
+  } else if (!state.owners.includes(null)) {
+    state.result = 'draw';
+  } else {
+    state.turn = 1 - player;
+  }
+  return true;
+}
+
+function ultimateView(state) {
+  return {
+    boards: state.boards.map(cells => [...cells]), owners: [...state.owners],
+    winning: [...state.winning], lastLine: [...state.lastLine],
+  };
 }
 
 function playWord(state, player, guess) {

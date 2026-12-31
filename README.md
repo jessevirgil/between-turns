@@ -38,7 +38,8 @@ Both players can vote at once and edit different parts of a shared board. Drawin
 - Pick a picture, then tap the board, or drag it into place. Select a placed picture to move, resize or remove it. With a keyboard, use Enter to select, the arrow keys to move, and Enter to place. Hold Shift for smaller steps. Escape cancels and Delete removes a selected picture.
 - Each board holds up to 32 pictures and stays in its room when you switch games or rejoin. **Clear board** asks for confirmation and clears just that board for both players. When the room expires, both boards expire with it. No photo uploads or names are needed.
 - In **Discover Your Strengths**, each player picks a way to help a story character, suggests **Something else** aloud or passes. Choices stay hidden until both players respond. Either player can finish at any time. There’s no score or profile.
-- In **Wildwood Cards**, play a match by color, number or action. Each color has its own symbol. Hop gives you another turn, +1 gives your partner an extra card, and a Rainbow lets you choose a color. Your hand stays private. The first player to run out of cards wins.
+- **Ultimate Tic-Tac-Toe** has nine small boards. Play on any open board every turn. Three marks in a line claim a board. Three claimed boards in a line win the game. Tied boards count for neither player. Use Tab to move between boards and the arrow keys to find an open square.
+- In **Un**, each player starts with seven private cards. Match the color, number or action, or use a Wild to pick the next color. Skip gives you another turn. Draw Two (+2) gives your partner two extra cards, then they play. If you can’t match, draw one. If it fits, play it now or pass. Both players see “Un!” when either has one card left. The first player to run out of cards wins.
 
 ## Conversation prompts
 

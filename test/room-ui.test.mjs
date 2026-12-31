@@ -580,16 +580,25 @@ test('both lists offer all activities in order, with filters and a working guide
   assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en')));
   assert.deepEqual(a.all('#game-options label > span:first-of-type').map(el => el.textContent), names);
   const input = landing.find('#catalog-search');
-  input.value = 'wildwood';
-  input.dispatchEvent(new landing.window.Event('input', { bubbles: true }));
-  assert.equal(landing.find('#catalog-summary').textContent, '1 game');
+  assert.ok(names.includes('Tic-Tac-Toe') && names.includes('Color Links'));
+  assert.ok(!names.includes('Wildwood Cards'));
+  for (const term of ['wildwood', 'Un', 'uno', 'ultimate tic tac toe']) {
+    input.value = term;
+    input.dispatchEvent(new landing.window.Event('input', { bubbles: true }));
+    const title = term.startsWith('ultimate') ? 'Ultimate Tic-Tac-Toe' : 'Un';
+    assert.deepEqual(landing.all('.game-card:not([hidden]) h3').map(node => node.textContent), [title]);
+    const search = a.find('#game-search');
+    search.value = term;
+    search.dispatchEvent(new a.window.Event('input', { bubbles: true }));
+    assert.deepEqual(a.all('.game-option:not([hidden]) > span:first-of-type').map(node => node.textContent), [title]);
+  }
   landing.find('[value="cooperative"]').click();
   assert.equal(landing.find('#catalog-summary').textContent, 'No matching games.');
   input.value = 'vision board';
   input.dispatchEvent(new landing.window.Event('input', { bubbles: true }));
   assert.equal(landing.find('#catalog-summary').textContent, '1 game');
   const invite = a.find('#invite-link').value;
-  for (const game of ['build-a-world', 'wildwood-cards', 'discover-your-strengths', 'vision-board']) {
+  for (const game of ['build-a-world', 'wildwood-cards', 'ultimate-tic-tac-toe', 'discover-your-strengths', 'vision-board']) {
     a.find('#how-to-play').open = true;
     await switchActivity(a, game);
     await b.refresh();
@@ -729,7 +738,7 @@ test('story choices, a pass, the optional follow-up and an early finish work on 
   assert.equal(saved().state.result, null);
 });
 
-test('Wildwood Cards lets players cancel or choose a Rainbow, play special cards and finish', async t => {
+test('Un lets players cancel or choose a Wild, play special cards, call Un and finish', async t => {
   const site = await session(t, 'wildwood-cards', state => {
     const deck = [...state.stock, ...state.hands.flat(), ...state.pile];
     const deal = (suit, rank) => deck.splice(deck.findIndex(c => c.suit === suit && c.rank === rank), 1)[0];
@@ -737,10 +746,10 @@ test('Wildwood Cards lets players cancel or choose a Rainbow, play special cards
     state.pile = [deal('wave', 2)];
     state.hands = [
       [deal(null, 'rainbow'), deal('leaf', 5)],
-      [deal('leaf', 'hop'), deal('leaf', 'grow'), deal('wave', 5)],
+      [deal('leaf', 'hop'), deal('leaf', '+2'), deal('wave', 5)],
     ];
-    const bottom = deal('wave', 3);
-    state.stock = [...deck, bottom];
+    const extra = [deal('wave', 3), deal('wave', 4)];
+    state.stock = [...deck, ...extra];
   });
   const { a, b, saved } = site;
   const rainbow = a.find('.wood-hand [data-rank="rainbow"]');
@@ -759,14 +768,19 @@ test('Wildwood Cards lets players cancel or choose a Rainbow, play special cards
   await b.refresh();
   assert.equal(b.find('.wood-top').dataset.rank, 'rainbow');
   assert.equal(b.find('.wood-match').dataset.suit, 'leaf');
+  assert.equal(a.find('.wood-hand-title .wood-call').hidden, false);
+  assert.equal(b.find('.wood-opponent .wood-call').hidden, false);
+  assert.match(b.find('#last-move-status').textContent, /Un! Your partner has one card/);
   b.find('.wood-hand [data-rank="hop"]').click();
   await settle();
   assert.equal(b.find('#status-title').textContent, 'Your turn');
-  b.find('.wood-hand [data-rank="grow"]').click();
+  b.find('.wood-hand [data-rank="+2"]').click();
   await settle();
   const host = await visit(t, site, { storage: a.close() });
-  assert.equal(host.all('.wood-hand button').length, 2);
-  assert.match(host.find('.wood-last').textContent, /extra card/);
+  assert.equal(host.all('.wood-hand button').length, 3);
+  assert.equal(host.find('.wood-hand-title .wood-call').hidden, true);
+  assert.equal(host.find('.wood-opponent .wood-call').hidden, false);
+  assert.match(host.find('.wood-last').textContent, /two extra cards/);
   assert.equal(host.find('.wood-top').dataset.latest, 'true');
   host.find('.wood-hand [data-rank="5"]').click();
   await settle();
@@ -1018,4 +1032,96 @@ test('a failed end request leaves the board intact and lets the host try again',
   a.find('#confirm-end').click();
   await settle();
   assert.equal(saved(), null);
+});
+
+test('Ultimate lets both players choose any open board, with keyboard access, rejoining and a clean reset', async t => {
+  const site = await session(t, 'ultimate-tic-tac-toe');
+  const { a, b, saved } = site;
+  const cell = (tab, board, index) => tab.find('[data-board="' + board + '"] .ultimate-cell[data-index="' + index + '"]');
+  const available = tab => tab.all('.ultimate-cell:not(:disabled)').length;
+  assert.equal(available(a), 81);
+  assert.equal(available(b), 0);
+  assert.equal(a.all('.ultimate-cell[tabindex="0"]').length, 9);
+  assert.match(a.find('#status-detail').textContent, /any open board/);
+  assert.match(a.find('#guide-steps').textContent, /any open board/);
+  cell(a, 0, 2).focus();
+  press(a, a.doc.activeElement, 'ArrowRight');
+  assert.equal(a.doc.activeElement, cell(a, 1, 0));
+  press(a, a.doc.activeElement, 'ArrowDown');
+  assert.equal(a.doc.activeElement, cell(a, 1, 3));
+  const turn = async (from, to, board, index) => {
+    assert.equal(cell(from, board, index).disabled, false);
+    cell(from, board, index).click();
+    await settle();
+    await to.refresh();
+    for (const tab of [from, to]) {
+      assert.equal(tab.all('.ultimate-cell[data-last-move="true"]').length, 1);
+      assert.equal(cell(tab, board, index).dataset.lastMove, 'true');
+    }
+  };
+  await turn(a, b, 0, 0);
+  assert.equal(available(b), 80);
+  assert.equal(b.all('.ultimate-cell[tabindex="0"]').length, 9);
+  await turn(b, a, 8, 1);
+  await turn(a, b, 0, 4);
+  await turn(b, a, 4, 4);
+  await turn(a, b, 0, 8);
+  assert.equal(available(b), 70);
+  assert.equal(b.all('[data-board="0"] .ultimate-cell:disabled').length, 9);
+  assert.equal(b.all('.ultimate-cell[data-line="true"]').length, 3);
+  assert.match(b.find('#last-move-status').textContent, /X won the top left board/);
+  assert.match(b.find('#status-detail').textContent, /X won the top left board. Pick any open board/);
+  const guest = await visit(t, site, { storage: b.close() });
+  assert.equal(available(guest), 70);
+  assert.equal(cell(guest, 0, 2).disabled, true);
+  await turn(guest, a, 4, 7);
+  assert.ok(a.find('[data-board="0"] .ultimate-claim:not([hidden]) .mark-x'));
+  assert.equal(saved().state.owners[0], 0);
+  a.find('#new-round').click();
+  assert.equal(a.find('#restart-dialog').open, true);
+  a.find('#confirm-restart').click();
+  await settle();
+  await guest.refresh();
+  assert.equal(available(guest), 81);
+  assert.equal(available(a), 0);
+  assert.equal(a.find('#latest-indicator').hidden, true);
+  assert.equal(guest.find('.ultimate-claim:not([hidden])'), null);
+});
+
+test('Un keeps a playable draw private and restores the choice to play or pass after rejoining', async t => {
+  const site = await session(t, 'wildwood-cards', state => {
+    state.suit = 'wave';
+    state.pile = [{ id: 1, suit: 'wave', rank: 0 }];
+    state.stock = [{ id: 2, suit: null, rank: 'rainbow' }];
+    state.hands = [[{ id: 3, suit: 'leaf', rank: 1 }], [{ id: 4, suit: 'sun', rank: 2 }]];
+  });
+  const { a, b, saved } = site;
+  assert.equal(a.find('#game-title').textContent, 'Un');
+  assert.equal(a.find('.wood-top').getAttribute('aria-label'), 'Top card, Blue wave 0');
+  assert.equal(a.find('.wood-draw').disabled, false);
+  a.find('.wood-draw').click();
+  await settle();
+  await b.refresh();
+  assert.equal(b.find('.wood-pass').hidden, true);
+  assert.equal(b.find('.wood-hand [data-rank="rainbow"]'), null);
+  assert.equal(b.find('.wood-opponent .wood-call').hidden, true);
+  const host = await visit(t, site, { storage: a.close() });
+  assert.equal(host.find('.wood-pass').hidden, false);
+  assert.equal(host.find('.wood-draw').disabled, true);
+  assert.match(host.find('#status-detail').textContent, /new card fits/);
+  const wild = host.find('.wood-hand [data-rank="rainbow"]');
+  wild.click();
+  await host.refresh();
+  assert.equal(host.find('.wood-hand').hidden, false);
+  assert.equal(host.find('.wood-hand').inert, true);
+  press(host, host.doc.activeElement, 'Escape');
+  assert.equal(host.doc.activeElement, wild);
+  assert.equal(host.find('.wood-hand').inert, false);
+  host.find('.wood-pass').click();
+  await settle();
+  await b.refresh();
+  assert.equal(saved().state.turn, 1);
+  assert.equal(host.find('.wood-pass').hidden, true);
+  assert.equal(host.all('.wood-hand button').length, 2);
+  assert.equal(b.find('#status-title').textContent, 'Your turn');
 });

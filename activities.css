@@ -243,16 +243,16 @@
   .story-actions { margin-top: 12px; }
 }
 
-/* Wildwood uses a picture on each suit as a second way to match colors. */
+/* Un pairs each color with a picture. */
 .wood-table {
-  --card: clamp(45px, 16cqw, 86px);
+  --card: min(11.4cqw, 90px);
   padding: 0 clamp(10px, 3cqw, 26px) 20px;
   text-align: center;
   background: linear-gradient(#f1f3e6, var(--porcelain) 76%);
 }
 .wood-table [data-suit="sun"] { --face: #ffda7e; }
 .wood-table [data-suit="leaf"] { --face: #99d1a5; }
-.wood-table [data-suit="bloom"] { --face: #efacac; }
+.wood-table [data-suit="bloom"] { --face: #ff9483; }
 .wood-table [data-suit="wave"] { --face: #94cbe8; }
 .wood-table [data-suit="wild"] { --face: #ebdcfa; }
 .wood-opponent, .wood-hand-title, .wood-colors h3 {
@@ -264,6 +264,17 @@
   font-weight: 720;
 }
 .wood-opponent { padding: 14px 0; }
+.wood-call {
+  padding: 4px 10px;
+  background: #ffe19c;
+  color: #673723;
+  border: 1px solid #c47637;
+  border-radius: 12px 12px 12px 2px;
+  font: 740 1.08rem/1.1 var(--display);
+  transform: rotate(-5deg);
+}
+.wood-hand-title .wood-pass { padding: 5px 16px; min-height: 36px; }
+.wood-table:has(.wood-colors:not([hidden])) .wood-pass { display: none; }
 .wood-backs { display: flex; }
 .wood-backs i {
   width: 23px;
@@ -306,9 +317,9 @@
 .wood-card svg:last-child { right: 9%; bottom: 6%; }
 .wood-card[data-suit="wild"] svg { width: 88%; top: 8%; left: 6%; }
 .wood-rank { font: 700 73cqw/1 var(--display); letter-spacing: -.065em; }
-[data-rank="hop"] .wood-rank { font-size: 40cqw; }
-[data-rank="grow"] .wood-rank { font-size: 54cqw; }
-.wood-rainbow { align-self: end; margin-bottom: 26%; font-size: 20cqw; font-weight: 800; letter-spacing: -.04em; }
+[data-rank="hop"] .wood-rank { font-size: 39cqw; }
+[data-rank="grow"] .wood-rank, [data-rank="+2"] .wood-rank { font-size: 56cqw; }
+.wood-rainbow { align-self: end; margin-bottom: 24%; font: 710 36cqw/1 var(--display); letter-spacing: -.04em; }
 .wood-top, .wood-back { width: clamp(64px, 20cqw, 104px); }
 .wood-draw {
   display: grid;
@@ -327,7 +338,23 @@
   box-shadow: 2px 3px #fff8e4, 3px 4px #648168, 5px 7px #fff8e4, 6px 8px #648168;
   border: 3px solid #fff9ed;
 }
-.wood-back svg:first-child { top: 20%; left: 10%; width: 80%; background: #f8f4d8; border-radius: 50%; }
+.wood-back::before, .wood-back::after {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border: 1px solid #b8d1a6;
+  border-radius: 6px;
+}
+.wood-back::after {
+  inset: 16% 10%;
+  border: 0;
+  background:
+    radial-gradient(circle at 41% 7%, #ffda7e 0 5%, transparent 6%),
+    radial-gradient(circle at 59% 7%, #99d1a5 0 5%, transparent 6%),
+    radial-gradient(circle at 41% 93%, #94cbe8 0 5%, transparent 6%),
+    radial-gradient(circle at 59% 93%, #ff9483 0 5%, transparent 6%);
+}
+.wood-back span { font: 760 52cqw/1 var(--display); letter-spacing: -.09em; color: #fff9e5; transform: rotate(-9deg); }
 .wood-draw-label { margin-top: 5px; }
 .wood-draw:not(:disabled) .wood-draw-label { background: var(--action); border-radius: 7px; padding: 6px 10px; color: white; }
 .wood-top { transform: rotate(4deg); margin-bottom: 26px; }
@@ -353,7 +380,7 @@
 }
 .wood-last { margin-top: 8px; line-height: 1.38; font-size: .94rem; }
 .wood-hand-title, .wood-colors h3 { margin: 16px 0; }
-.wood-hand, .wood-color-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px clamp(6px, 2.2cqw, 18px); }
+.wood-hand, .wood-color-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px clamp(10px, 1.9cqw, 18px); }
 .wood-hand[data-turn="true"] .wood-card:disabled { opacity: .72; }
 .wood-hand .wood-card:not(:disabled), .wood-draw:not(:disabled) .wood-back {
   box-shadow: inset 0 0 0 3px #fffdf7, 0 0 0 2px #fffdf7, 0 0 0 4px var(--action), 0 5px 6px #244c373b;
@@ -381,21 +408,27 @@
 .wood-color:hover { box-shadow: 0 0 0 3px #254b35; }
 .wood-color svg { width: 31px; }
 .wood-colors .action-button { margin-top: 16px; }
+.wood-table .wood-hand[inert] .wood-card { box-shadow: none; opacity: 1; }
+@container (min-width: 551px) {
+  .wood-hand:has(> :nth-child(8)) { --card: 9.9cqw; }
+  .wood-hand:has(> :nth-child(9)) { --card: max(51px, 8.6cqw); }
+  .wood-hand:has(> :nth-child(10)) { --card: max(51px, 7.5cqw); }
+  .wood-hand:has(> :nth-child(11)) { --card: min(11.4cqw, 90px); }
+}
 @container (max-width: 550px) {
-  .wood-center { padding: 16px 8px; gap: 4cqw; }
-  .wood-guide { width: 42%; }
+  .wood-table { --card: min(19.5cqw, 78px); }
+  .wood-center { padding: 16px 8px; gap: min(24px, 6.5cqw); }
+  .wood-guide { width: 39%; }
   .wood-match { flex-direction: column; align-items: start; gap: 4px; }
   .wood-match svg { width: 28px; }
   .wood-last { font-size: .875rem; }
   .wood-color-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .wood-color { padding-inline: 4px; gap: 4px; font-size: .875rem; }
   .wood-color svg { width: 25px; }
-  .wood-rainbow { font-size: 22cqw; }
   .wood-hand { column-gap: max(10px, 2cqw); }
 }
 @container (max-width: 365px) {
-  .wood-table { --card: 22cqw; }
-  .wood-hand { max-width: 83cqw; margin-inline: auto; }
+  .wood-backs i { width: 20px; margin-left: -12px; height: 27px; }
   .wood-center { flex-wrap: wrap; column-gap: 28px; row-gap: 10px; }
   .wood-guide { width: 100%; text-align: center; }
   .wood-match { flex-direction: row; justify-content: center; align-items: center; gap: 8px; }

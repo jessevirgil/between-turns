@@ -447,6 +447,35 @@ button:disabled {
   transform: rotate(-45deg);
 }
 
+.ultimate-art { background: radial-gradient(#90ac9745 1px, transparent 1.5px) 0 0/11px 11px, #d7e7df; }
+.ultimate-art-board {
+  display: grid;
+  width: 95px;
+  aspect-ratio: 1;
+  padding: 4px;
+  gap: 3px;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  background: #73947c;
+  border-radius: 8px;
+  box-shadow: 1px 4px #476c55;
+  transform: rotate(8deg);
+}
+.ultimate-art-board i {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: #fffdf7;
+}
+.ultimate-art-board i:empty:not([class]) {
+  background:
+    linear-gradient(90deg, transparent 89%, #c5d6c2 89%) 0 0/34% 100%,
+    linear-gradient(0deg, transparent 89%, #c5d6c2 89%) 0 0/100% 34%, #fffdf7;
+}
+.ultimate-art-board .art-cross { background: #c5e1b7; }
+.ultimate-art-board .art-ring { background: #ffddc9; }
+
 .four-art {
   background:
     repeating-linear-gradient(-35deg, transparent 0 18px, rgb(179 110 64 / 8%) 18px 19px),
@@ -693,6 +722,8 @@ button:disabled {
   letter-spacing: -0.045em;
   line-height: 1.14;
 }
+
+.card-content h3 span { display: inline-block; }
 
 .card-content p {
   margin: 0;
@@ -1026,8 +1057,8 @@ dialog .primary-button {
 .stories-art span:nth-child(2), .vision-art span:nth-child(2) { transform: translateY(-8px); z-index: 1; margin-inline: -5%; }
 .stories-art span:last-child, .vision-art span:last-child { transform: rotate(15deg) translateY(8px); }
 .vision-art span { border-radius: 9px; }
-.wildwood-art { background: #deeadb; }
-.wildwood-art span {
+.un-art { background: #deeadb; }
+.un-art span {
   display: grid;
   place-items: center;
   position: relative;
@@ -1040,6 +1071,6 @@ dialog .primary-button {
   font: 710 1.85rem/1 Fraunces, Georgia, serif;
   transform: translateY(6px) rotate(-19deg);
 }
-.wildwood-art svg { width: 34%; position: absolute; top: 7%; left: 6%; }
-.wildwood-art span:nth-child(2) { background: #ffda7e; margin-inline: -8%; transform: translateY(-5px); z-index: 1; }
-.wildwood-art span:last-child { background: #94cbe8; transform: translateY(6px) rotate(19deg); }
+.un-art svg { width: 34%; position: absolute; top: 7%; left: 6%; }
+.un-art span:nth-child(2) { background: #ffda7e; font-size: 1.6rem; margin-inline: -8%; transform: translateY(-5px); z-index: 1; }
+.un-art span:last-child { background: #94cbe8; transform: translateY(6px) rotate(19deg); }

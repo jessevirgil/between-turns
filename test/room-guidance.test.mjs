@@ -7,6 +7,7 @@ const stroke = { action: 'stroke', ink: 'blue', points: [10, 12, 50, 27] };
 
 function firstMove(id, state) {
   switch (id) {
+    case 'ultimate-tic-tac-toe': return { board: 4, index: 0 };
     case 'build-a-world': return { action: 'add', key: 'fox', x: 450, y: 400 };
     case 'vision-board': return { action: 'add', key: 'heart', x: 450, y: 400 };
     case 'discover-your-strengths': return { action: 'vote', choice: 'other' };
@@ -89,7 +90,8 @@ test('passing leaves the other player a choice and skipping advances both', () =
 test('prompt timing reflects the events in the current game', () => {
   assert.equal(promptTiming(null, 'highlight').warning, '');
   const supported = GAME_IDS.filter(id => !promptTiming(id, 'highlight').warning);
-  assert.deepEqual(supported.sort(), ['checkers', 'color-links', 'feelings-bingo', 'go-fish', 'mancala', 'tile-match', 'wildwood-cards']);
+  assert.deepEqual(supported.sort(), ['checkers', 'color-links', 'feelings-bingo', 'go-fish', 'mancala', 'tile-match', 'ultimate-tic-tac-toe', 'wildwood-cards']);
+  assert.match(promptTiming('ultimate-tic-tac-toe', 'highlight').help, /wins a small board/);
   assert.match(promptTiming('tic-tac-toe', 'highlight').warning, /Every 3 turns/);
   assert.equal(promptTiming('block-builder', 'three-turns').three, 'Every 3 changes');
   assert.match(promptTiming('music-lab', 'highlight').warning, /Every 3 changes/);

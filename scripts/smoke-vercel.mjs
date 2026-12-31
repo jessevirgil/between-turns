@@ -56,6 +56,32 @@ export async function exerciseRoom(origin, send = fetch) {
       assert.ok(room.id === host.id && room.state);
       assert.deepEqual(room.prompts, { question });
       assert.ok(!JSON.stringify(room).includes(host.token));
+      if (game === 'ultimate-tic-tac-toe') {
+        const tokens = [host.token, guest.token];
+        // The second player can choose any board, even after a corner move.
+        for (const [turn, board, index] of [[room.state.turn, 4, 0], [1 - room.state.turn, 8, 4]]) {
+          const moved = await api('move', { version, token: tokens[turn], move: { board, index } });
+          version = moved.room.version;
+          const seen = await api('view', { token: tokens[1 - turn] });
+          assert.equal(seen.room.state.boards[board][index], turn);
+          assert.deepEqual(seen.room.state.lastMove, { board, index });
+        }
+      }
+      if (game === 'wildwood-cards') {
+        const hands = [changed.state, room.state];
+        const turn = room.state.turn;
+        const active = hands[turn];
+        assert.ok(hands.every(state => state.hand.length === 7 && state.otherCount === 7));
+        assert.ok(active.hand.every(c => !hands[1 - turn].hand.some(other => other.id === c.id)));
+        const card = active.hand.find(c => active.playable.includes(c.id));
+        const move = card ? { action: 'play', card: card.id, suit: card.rank === 'rainbow' ? 'leaf' : undefined }
+          : { action: 'draw' };
+        const played = await api('move', { version, token: turn ? guest.token : host.token, move });
+        version = played.room.version;
+        const seen = await api('view', { token: turn ? host.token : guest.token });
+        assert.equal(seen.room.state.otherCount, card ? 6 : 8);
+        assert.deepEqual(seen.room.state.top, played.room.state.top);
+      }
     }
     const back = await api('join', { rejoinKey: recovery, resumeOnly: true });
     assert.ok(back.token === guest.token && back.room.player === 1);

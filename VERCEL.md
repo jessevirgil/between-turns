@@ -12,7 +12,7 @@ The two projects use the same Vercel Pro workspace and separate Neon Free projec
 - Production has `BETWEEN_TURNS_ENV=production`. Development defaults to `development`. These select the page treatment and the exact database and schema the app accepts. The test banner and noindex headers do not restrict access. Use invented examples for testing.
 - Each project has a different sensitive, server-only `DATABASE_URL` scoped to its Production target. Use the pooled TLS connection from Neon **Connect** for the role `between_turns_app` in the matching project. No database owner credential belongs in Vercel. Never paste a connection string into source, chat or a command line.
 - The database owner applied the initial schema separately. `vercel/schema.sql` targets production. `schemaSql` in `vercel/environment.mjs` selects the development names for local tests. Use an isolated environment for future migrations. The hosted build reads `vercel/check-access.sql` using the app login. It checks schema usage and SELECT, INSERT, UPDATE and DELETE on both tables, and rejects database or application schema creation privileges.
-- Vercel serves only the 42 files listed in `assets.mjs` from `public-vercel/` plus two Node.js functions under `api/`. No Sites binding, migrations or private environment files belong in the public output.
+- Vercel serves only the files listed in `assets.mjs` from `public-vercel/` plus two Node.js functions under `api/`. No Sites binding, migrations or private environment files belong in the public output.
 - Vercel Pro usage shares the team's allowances and can incur overages. Neon Free has usage limits. Keep project usage and the separate privacy review in mind before expanding access.
 
 ## Releasing changes
@@ -34,7 +34,7 @@ vercel deploy --prod --scope "$TEAM" --project "$PROJECT"
 npm run smoke:vercel -- https://between-turns-dev.vercel.app
 ```
 
-The smoke command checks for the test banner on both pages before it can create a synthetic room. It exercises two players, moves, switching all 26 games, a single shared question, rejoining and closure. It never prints invites or player tokens. Use the live project's own working directory, `PROJECT='between-turns'` and the same link, inspect and deploy commands to release the reviewed commit. Preserve the production-scoped environment variables. To roll back a faulty release, restore a known good deployment of the **same** Vercel project. Do not switch the database to the other project.
+The smoke command checks for the test banner on both pages before it can create a synthetic room. It exercises two players, moves, switching through every game, a single shared question, rejoining and closure. It never prints invites or player tokens. Use the live project's own working directory, `PROJECT='between-turns'` and the same link, inspect and deploy commands to release the reviewed commit. Preserve the production-scoped environment variables. To roll back a faulty release, restore a known good deployment of the **same** Vercel project. Do not switch the database to the other project.
 
 ## Verification
 

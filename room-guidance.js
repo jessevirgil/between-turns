@@ -27,7 +27,7 @@ export function restartWarning(game, state) {
 }
 
 // These games produce a capture or match in playRoomMove.
-const highlights = new Set(['checkers', 'mancala', 'tile-match', 'go-fish', 'color-links', 'feelings-bingo', 'wildwood-cards']);
+const highlights = new Set(['checkers', 'mancala', 'tile-match', 'go-fish', 'color-links', 'feelings-bingo', 'wildwood-cards', 'ultimate-tic-tac-toe']);
 
 export function promptTiming(game, frequency) {
   let three = 'Every 3 turns';
@@ -46,6 +46,7 @@ export function promptTiming(game, frequency) {
     warning = 'The wheel uses its own prompts. This timing applies when you switch games.';
   } else if (frequency === 'highlight') {
     if (!game) help = 'Only games with captures or matches will show questions automatically.';
+    else if (game === 'ultimate-tic-tac-toe') help = 'A question appears when either player wins a small board.';
     else if (!highlights.has(game)) warning = 'This game has no captures or matches. Try “' + three + '” instead.';
   }
   return { three, each, help, warning };

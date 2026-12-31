@@ -1,7 +1,8 @@
 const suits = ['sun', 'leaf', 'wave', 'bloom'];
-const ranks = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6, 'hop', 'grow'];
+// Keep stored suit and action keys compatible with rounds already in progress.
+const ranks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 'hop', '+2'];
 const cards = [
-  ...suits.flatMap(suit => ranks.map(rank => ({ suit, rank }))),
+  ...suits.flatMap(suit => [...ranks, ...ranks].map(rank => ({ suit, rank }))),
   ...Array.from({ length: 4 }, () => ({ suit: null, rank: 'rainbow' })),
 ].map((card, id) => ({ ...card, id }));
 
@@ -25,24 +26,35 @@ function takeCard(state, player) {
   return true;
 }
 
-export const wildwood = {
+function justDrew(state, player) {
+  return state.lastMove?.kind === 'draw' && state.lastMove.player === player;
+}
+
+export const un = {
   create(round) {
     const stock = shuffle([...cards]);
     // Always open with a number. Special cards only take effect when played.
     const pile = stock.splice(stock.findIndex(card => typeof card.rank === 'number'), 1);
-    const hands = [stock.splice(0, 5), stock.splice(0, 5)];
+    const hands = [stock.splice(0, 7), stock.splice(0, 7)];
     return { ...round, suit: pile[0].suit, hands, stock, pile, passes: 0 };
   },
   move(state, player, { action, card, suit }) {
     const hand = state.hands[player];
     const other = 1 - player;
+    if (action === 'pass' && justDrew(state, player)) {
+      state.lastMove = { kind: 'pass', player };
+      state.turn = other;
+      return true;
+    }
     if (action === 'draw') {
       if (hand.some(c => matches(c, state))) return false;
       const drew = takeCard(state, player);
       state.passes = drew ? 0 : state.passes + 1;
       state.lastMove = { kind: drew ? 'draw' : 'pass', player };
       if (state.passes === 2) state.result = 'draw';
-      state.turn = other;
+      // Only the new card could match. Leave the choice to play it or pass
+      // with its owner, without putting its identity in the shared last move.
+      if (!drew || !matches(hand.at(-1), state)) state.turn = other;
       return true;
     }
     if (action !== 'play') return false;
@@ -60,7 +72,13 @@ export const wildwood = {
       state.result = 'won';
       state.winner = player;
     } else {
-      if (chosen.rank === 'grow') takeCard(state, other);
+      // In this two-player game only Skip takes away a turn. Older rooms
+      // can still finish their original deal with a +1 ("grow") card.
+      const penalty = chosen.rank === '+2' ? 2 : chosen.rank === 'grow' ? 1 : 0;
+      if (penalty) {
+        state.lastMove.drawCount = 0;
+        while (state.lastMove.drawCount < penalty && takeCard(state, other)) state.lastMove.drawCount++;
+      }
       if (chosen.rank !== 'hop') state.turn = other;
     }
     return true;
@@ -72,7 +90,7 @@ export const wildwood = {
     return {
       hand: hand.map(card => ({ ...card })), otherCount: state.hands[1 - player].length,
       top: { ...state.pile.at(-1) }, suit: state.suit, playable,
-      canDraw: ready && playable.length === 0,
+      canDraw: ready && playable.length === 0, canPass: ready && justDrew(state, player),
       empty: !state.stock.length && state.pile.length === 1,
     };
   },

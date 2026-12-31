@@ -21,17 +21,19 @@ const catalog = Array.from(gameGrid.querySelectorAll('.game-card'), (card) => {
   const title = card.querySelector('h3').textContent;
   const description = card.querySelector('.card-content p').textContent;
   const style = card.querySelector('.game-mode').classList.contains('coop') ? 'cooperative' : 'competitive';
-  return { card, style, query: searchText(title + ' ' + description) };
+  return { card, style, title: searchText(title), query: searchText([title, description, card.dataset.keywords].join(' ')) };
 });
 
 function updateCatalog() {
   const query = searchText(catalogSearch.value);
   const terms = query ? query.split(' ') : [];
+  const exact = catalog.find(game => game.title === query);
   const style = catalogStyle.value;
 
   let count = 0;
   for (const game of catalog) {
-    const matches = (style === 'all' || style === game.style) && terms.every((term) => game.query.includes(term));
+    const matches = (style === 'all' || style === game.style) &&
+      (exact ? game === exact : terms.every(term => game.query.includes(term)));
     game.card.hidden = !matches;
     if (matches) count += 1;
   }

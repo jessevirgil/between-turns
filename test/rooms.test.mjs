@@ -357,15 +357,15 @@ test('a story choice stays private on reconnect and simultaneous choices reveal 
   assert.deepEqual((await view()).state.votes, ['other', 'pass']);
 });
 
-test('Wildwood Cards keeps hands and draw order private on both devices and after reconnect', async t => {
+test('Un keeps hands and draw order private on both devices and after reconnect', async t => {
   const { path, request, view, move, seats } = await pair(t, 'wildwood-cards');
   const host = await view(0);
   const guest = await view(1);
   for (const { state } of [host, guest]) {
     assert.deepEqual(Object.keys(state).sort(),
-      ['canDraw', 'empty', 'hand', 'lastMove', 'otherCount', 'playable', 'result', 'suit', 'top', 'turn', 'winner']);
-    assert.equal(state.otherCount, 5);
-    assert.equal(state.hand.length, 5);
+      ['canDraw', 'canPass', 'empty', 'hand', 'lastMove', 'otherCount', 'playable', 'result', 'suit', 'top', 'turn', 'winner']);
+    assert.equal(state.otherCount, 7);
+    assert.equal(state.hand.length, 7);
   }
   assert.equal(guest.state.playable.length, 0);
   assert.equal((await move(1, { action: 'draw' })).status, 409);
@@ -681,4 +681,25 @@ test('automatically hiding mismatched tiles never counts as player activity', as
   advance(2000);
   assert.equal((await view()).state.mismatch, false);
   assert.equal(record().expires_at, expires);
+});
+
+test('Ultimate shares every open board, blocks stale moves, and prompts on small-board wins', async t => {
+  const { post, view, move, version } = await pair(t, 'ultimate-tic-tac-toe');
+  const on = await post(0, 'prompt', { action: 'save', deck: 'check-in', frequency: 'highlight' });
+  let current = on.room.version;
+  const steps = [[0, 4], [8, 1], [0, 0], [7, 4], [0, 8]];
+  for (const [i, [board, index]] of steps.entries()) {
+    assert.equal((await view()).prompts.question, null);
+    const result = await move(i % 2, { board, index }, current);
+    assert.equal(result.status, 200);
+    current = result.room.version;
+    assert.deepEqual((await view(1 - i % 2)).state, result.room.state);
+  }
+  const guest = await view(1);
+  assert.ok(guest.prompts.question);
+  assert.equal(guest.prompts.question, (await view()).prompts.question);
+  assert.equal((await move(1, { board: 1, index: 0 }, version)).status, 409);
+  assert.equal((await move(1, { board: 0, index: 1 }, current)).status, 409);
+  assert.equal((await move(1, { board: 7, index: 4 }, current)).status, 409);
+  assert.equal((await move(1, { board: 1, index: 1 }, current)).status, 200);
 });

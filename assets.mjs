@@ -13,6 +13,7 @@ export const ASSET_TYPES = new Map([
   ['/scene-client.js', 'text/javascript; charset=utf-8'],
   ['/strengths-client.js', 'text/javascript; charset=utf-8'],
   ['/wildwood-client.js', 'text/javascript; charset=utf-8'],
+  ['/ultimate-client.js', 'text/javascript; charset=utf-8'],
   ['/activities.css', 'text/css; charset=utf-8'],
   ['/room-seat.js', 'text/javascript; charset=utf-8'],
   ['/room-clock.js', 'text/javascript; charset=utf-8'],
