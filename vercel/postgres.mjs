@@ -1,0 +1,85 @@
+import pg from 'pg';
+
+// Build the connection options explicitly. URL options must never turn off
+// certificate checks or redirect a connection to another host or a socket.
+export function neonOptions(connectionString) {
+  try {
+    const url = new URL(connectionString);
+    if (['postgres:', 'postgresql:'].includes(url.protocol)
+      && /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.neon\.tech$/i.test(url.hostname)
+      && (!url.port || url.port === '5432') && url.username && url.password
+      && /^\/[^/]+$/.test(url.pathname)
+      && ['require', 'verify-full'].includes(url.searchParams.get('sslmode'))) {
+      return {
+        host: url.hostname, port: 5432,
+        user: decodeURIComponent(url.username), password: decodeURIComponent(url.password),
+        database: decodeURIComponent(url.pathname.slice(1)),
+        ssl: { rejectUnauthorized: true },
+        enableChannelBinding: true,
+        max: 3, idleTimeoutMillis: 5000, connectionTimeoutMillis: 8000,
+      };
+    }
+  } catch {
+    // URL parsing errors may contain the entire connection string.
+  }
+  throw new Error('Connect a separate Neon test database with TLS enabled.');
+}
+
+export function neonPool(connectionString) {
+  const pool = new pg.Pool(neonOptions(connectionString));
+  pool.on('error', () => console.error('Test database connection closed.'));
+  return pool;
+}
+
+export async function transaction(pool, run) {
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query('BEGIN');
+    const result = await run(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { discard = true; }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
+
+const changed = result => ({ meta: { changes: result.rowCount } });
+
+// Only the fixed, parameterized room statements in rooms.mjs and
+// room-limits.mjs use this adapter. Qualify both tables on every request
+// because Neon pooler connections don't retain a session search_path.
+export function postgresDatabase(pool) {
+  return {
+    prepare(sql) {
+      let index = 0;
+      const text = sql.replace(/\b(rooms|room_creation_limits)\b/g, 'between_turns_dev.$1')
+        .replace(/\?/g, () => '$' + ++index);
+      return {
+        bind(...values) {
+          if (index !== values.length) throw new Error('Invalid room statement parameters.');
+          const query = client => client.query(text, values);
+          return {
+            async first() {
+              const [row] = (await query(pool)).rows;
+              // Epoch milliseconds use bigint, which node-postgres returns as text.
+              if (row) row.expires_at = Number(row.expires_at);
+              return row;
+            },
+            async run(client = pool) { return changed(await query(client)); },
+          };
+        },
+      };
+    },
+    async batch(statements) {
+      return transaction(pool, async client => {
+        const results = [];
+        for (const statement of statements) results.push(await statement.run(client));
+        return results;
+      });
+    },
+  };
+}

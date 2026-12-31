@@ -6,6 +6,7 @@ const createButtons = [...document.querySelectorAll('[data-create]')];
 const createError = document.querySelector('#landing-error');
 const legacyPath = /^\/room\/([a-f0-9]{24})\/?$/;
 const previousOrigin = 'https://side-by-side-games.hometownrival.chatgpt.site';
+const isTestSite = document.documentElement.hasAttribute('data-test-site');
 const catalogTools = document.querySelector('#catalog-tools');
 const catalogSearch = document.querySelector('#catalog-search');
 const catalogStyle = catalogTools.elements.namedItem('play-style');
@@ -68,7 +69,8 @@ document.querySelectorAll('[data-close-join]').forEach((button) => {
 });
 
 function invitePath(value) {
-  const origins = [window.location.origin, previousOrigin].map(origin => new URL(origin));
+  const origins = [new URL(window.location.origin)];
+  if (!isTestSite) origins.push(new URL(previousOrigin));
   const input = value.trim();
   const paths = new Set();
   // Single-line fields strip line breaks, so a pasted "Join:\nhttps://…" may
@@ -105,7 +107,9 @@ joinForm.addEventListener('submit', (event) => {
     window.location.assign(path);
   }
   else {
-    showMessage(joinError, 'Paste a room invite link from Between Turns.');
+    showMessage(joinError, isTestSite
+      ? 'Paste an invite from this test site. Live rooms open on the original site.'
+      : 'Paste a room invite link from Between Turns.');
     joinInput.focus();
   }
 });
@@ -156,6 +160,10 @@ createButtons.forEach((button) => {
         signal: AbortSignal.timeout(12000),
       });
       const result = await response.json();
+      if (response.status === 503 && isTestSite) {
+        createError.textContent = 'Test rooms are temporarily unavailable. Please try again later.';
+        throw new Error('Test rooms unavailable');
+      }
       if (response.status === 429) {
         createError.textContent = 'Too many rooms started at once. Try again in a minute.';
         throw new Error('Room limit');

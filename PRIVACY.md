@@ -1,5 +1,7 @@
 # Room data and retention
 
+For the separate development environment, see [Vercel and Neon test data](VERCEL.md#test-data). The hosting details below apply to the live ChatGPT Site.
+
 Engineering notes for the current prototype, reviewed December 31, 2026. These describe application behavior. Hosting retention, backup policies and clinical suitability still require separate review. Use synthetic examples for testing.
 
 The public prototype runs on ChatGPT Sites. Sites reports Cloudflare as the underlying hosting provider. The application uses the hosted D1 database binding for rooms and creation counters, serves its own fonts and scripts, and has no external monitoring SDK. No independent DNS service or backup policy is configured in this repository.

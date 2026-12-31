@@ -13,19 +13,19 @@ export async function creationDelay(db, request, now) {
 
   // One conditional write keeps the limit atomic across Worker instances.
   const result = await db.prepare(
-    'INSERT INTO room_creation_limits (bucket, expires_at, creations) VALUES (?, ?, 1) ' +
-    'ON CONFLICT(bucket) DO UPDATE SET creations = creations + 1 WHERE creations < ?',
+    'INSERT INTO room_creation_limits AS limits (bucket, expires_at, creations) VALUES (?, ?, 1) ' +
+    'ON CONFLICT(bucket) DO UPDATE SET creations = limits.creations + 1 WHERE limits.creations < ?',
   ).bind(bucket, expires, MAX_CREATIONS).run();
   return result.meta.changes ? 0 : Math.ceil((expires - now) / 1000);
 }
 
-// One transaction per batch. A concurrent extension keeps the row because
-// the eligibility check and deletion run in the same SQL statement.
+// Keep the deadline on the outer DELETE too. PostgreSQL rechecks it if
+// another writer extends a room while the deletion waits for the row.
 async function purgeBatch(db, now) {
   const results = await db.batch([
-    db.prepare('DELETE FROM rooms WHERE id IN ' +
+    db.prepare('DELETE FROM rooms WHERE expires_at <= ? AND id IN ' +
       '(SELECT id FROM rooms WHERE expires_at <= ? ORDER BY expires_at LIMIT ?)')
-      .bind(now, CLEANUP_BATCH),
+      .bind(now, now, CLEANUP_BATCH),
     db.prepare('DELETE FROM room_creation_limits WHERE bucket IN ' +
       '(SELECT bucket FROM room_creation_limits WHERE expires_at <= ? ORDER BY expires_at LIMIT ?)')
       .bind(now, CLEANUP_BATCH),

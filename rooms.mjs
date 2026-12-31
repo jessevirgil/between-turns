@@ -113,7 +113,7 @@ async function createRoom(db, game, now) {
     };
 
     const inserted = await db.prepare(
-      'INSERT OR IGNORE INTO rooms (id, revision, expires_at, payload) VALUES (?, 0, ?, ?)',
+      'INSERT INTO rooms (id, revision, expires_at, payload) VALUES (?, 0, ?, ?) ON CONFLICT(id) DO NOTHING',
     ).bind(room.id, now + ROOM_IDLE_LIMIT, JSON.stringify(room)).run();
 
     if (inserted.meta.changes) {

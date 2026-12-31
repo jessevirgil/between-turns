@@ -1,0 +1,17 @@
+# A separate application target. Never upload the Sites binding or build.
+.openai/
+.git/
+.env*
+.vercel/
+dist/
+outputs/
+node_modules/
+public-dev/
+test/
+drizzle/
+local-db.mjs
+server.mjs
+build.mjs
+scripts/verify-worker.mjs
+scripts/smoke-vercel.mjs
+*.md

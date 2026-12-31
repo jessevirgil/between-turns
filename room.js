@@ -360,6 +360,8 @@ function forgetSeat() {
   } catch {}
 }
 
+const titlePrefix = document.documentElement.hasAttribute("data-test-site") ? "Test · " : "";
+
 function clearRoom() {
   stopped = true;
   clock.clear();
@@ -383,7 +385,7 @@ function clearRoom() {
   changeGameButton.hidden = endButton.hidden = true;
   roomElement.hidden = true;
   guestWelcome.hidden = true;
-  document.title = "Game room · Between Turns";
+  document.title = titlePrefix + "Game room · Between Turns";
 }
 
 function showNotice(title, detail, retry = false) {
@@ -479,7 +481,7 @@ function receiveRoom(incoming, requestedFrom = room) {
     (board.contains(document.activeElement) || choosePanel.contains(document.activeElement));
   if (changedGame) {
     const game = games[room.game];
-    document.title = (game?.title ?? "Game room") + " · Between Turns";
+    document.title = titlePrefix + (game?.title ?? "Game room") + " · Between Turns";
     setText(get("game-title"), game?.title ?? "Your game room");
     setText(get("game-kind"), game?.kind ?? "");
     setText(get("game-rules"), game?.rules ?? "");

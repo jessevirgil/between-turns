@@ -1,5 +1,7 @@
 # Between Turns
 
+This branch, `vercel-neon-dev`, is the isolated test version. Read [Testing on Vercel and Neon](VERCEL.md) before deploying. Use made-up examples only. The existing ChatGPT Site continues to use its own build and database.
+
 A browser game room for two people. No account or download is needed. For voice or video, keep your usual call open.
 
 Use **Create a room** to share the invite first, or **Pick a game** to open the game picker. **Join a room** accepts an invite on its own or in a longer message. A new guest sees a short privacy note and chooses **Join room** without entering any personal details. Either player can **Change game** without sending a new link.
@@ -49,7 +51,7 @@ In **Would You Rather**, **I’ll pass** lets your partner answer. **Skip for bo
 
 ## Run locally
 
-Use Node.js 22.13 or newer. Run `npm ci`, then `npm start` and open `http://localhost:3000`. Set `PORT` to override the port. Local rooms use in-memory SQLite and clear when the server stops.
+Use Node.js 24. Run `npm ci`, then `npm start` and open `http://localhost:3000`. Set `PORT` to override the port. Local rooms use in-memory SQLite and clear when the server stops. The [PostgreSQL integration suite](VERCEL.md#local-checks) runs separately.
 
 Run `npm test` to check the games and guides, two-player room requests, and the interface in simulated browser tabs. The server and tests apply migrations from `drizzle/meta/_journal.json` in order.
 

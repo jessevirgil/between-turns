@@ -438,13 +438,25 @@ test('keyboard focus returns after Bingo draws without stealing it from another 
   assert.equal(a.doc.activeElement, a.find('#copy-link'));
 });
 
-function home(t) {
-  const tab = page(t, '/', read('index.html'));
+function home(t, html = read('index.html')) {
+  const tab = page(t, '/', html);
   const location = { origin, assign(path) { location.path = path; }, reload() { location.reloaded = true; } };
   const { window } = tab;
   window.Function('window', read('landing.js'))({ location, addEventListener: () => {} });
   return { ...tab, location };
 }
+
+test('the test site accepts only its own invites, even when a legacy Site URL is pasted', t => {
+  const html = read('index.html').replace('<html ', '<html data-test-site ');
+  const { window, location, set, find } = home(t, html);
+  const invite = '/room#0123456789abcdef01234567';
+  for (const host of ['between-turns.hometownrival.chatgpt.site', 'side-by-side-games.hometownrival.chatgpt.site',
+    'different.vercel.app', 'test.invalid']) {
+    set('#join-input', 'https://' + host + invite);
+    find('#join-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    assert.equal(location.path, host === 'test.invalid' ? invite : undefined);
+  }
+});
 
 test('pasted invitations accept normal messages and omitted schemes, but reject other hosts and ambiguous rooms', t => {
   const { set, find, window, location } = home(t);

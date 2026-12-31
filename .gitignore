@@ -1,3 +1,7 @@
 dist/
 outputs/
 node_modules/
+.vercel/
+.env
+.env.*
+public-dev/
