@@ -2,7 +2,15 @@
 
 A browser game room for two people. No account or download is needed. For voice or video, keep your usual call open.
 
-Use **Create a room** to share the invite first, or **Pick a game** to open the game picker. **Join a room** accepts an invite on its own or in a longer message. Once both players join, the lobby puts game choice first. Either player can use **Change game** without sending a new link.
+Use **Create a room** to share the invite first, or **Pick a game** to open the game picker. **Join a room** accepts an invite on its own or in a longer message. A new guest sees a short privacy note and chooses **Join room** without entering any personal details. Either player can **Change game** without sending a new link.
+
+## Closing a room
+
+The person who created the room can choose **End room** from the lobby or any game. Confirming deletes the room record and disables its link for both players, even if the guest disconnected. Start a fresh room for each visit.
+
+The room closes after two hours without a game or prompt action. Both players get a ten-minute warning. The host can choose **Keep room open**. Every new room has a four-hour maximum. Checking for updates and reconnecting never extend these limits.
+
+Keep names and private details out of games and questions. See [Room data and retention](PRIVACY.md) for what the app handles, how cleanup works, and what needs verification with the hosting provider.
 
 ## Rejoining a room
 
@@ -30,10 +38,11 @@ Both players can vote at once and edit different parts of a shared board. Drawin
 
 ## Conversation prompts
 
-Use **Set up prompts** in the lobby or **Conversation prompts** during a game. Choose a built-in deck or enter up to 12 questions, then pick when to show them. You can answer, listen, or keep playing. **Hide for both** dismisses the question on both screens.
+The host can use **Set up prompts** in the lobby or **Conversation prompts** during a game. Either player can answer out loud, listen, keep playing or choose **Hide for both**. The app has no field for a spoken answer.
 
-- **Save deck** keeps a copy in this browser for future rooms.
-- **Apply to room** lets both players read every question in the custom deck. Turning prompts off stops new questions. The shared list remains visible in the room’s settings.
+- Choose a built-in deck and timing, then **Apply to room** to show questions automatically.
+- For **Custom prompts**, type up to 12 questions or load a saved deck. Select one question, preview it and choose **Show to both**. Custom prompts are manual. Only the selected question is sent. The other questions stay in this tab.
+- **Save deck** keeps a copy in this browser for future rooms. Other people using this browser profile can access saved decks. Unsaved drafts disappear on reload or when you leave.
 - **Export all decks** downloads a JSON file with all saved deck names and questions. **Import decks** adds them to another browser while keeping its existing library.
 
 In **Would You Rather**, **I’ll pass** lets your partner answer. **Skip for both** moves both players to the next question or finishes the round on the last one.
@@ -42,12 +51,12 @@ In **Would You Rather**, **I’ll pass** lets your partner answer. **Skip for bo
 
 Use Node.js 22.13 or newer. Run `npm ci`, then `npm start` and open `http://localhost:3000`. Set `PORT` to override the port. Local rooms use in-memory SQLite and clear when the server stops.
 
-Run `node --test` to check the games and guides, two-player room requests, and the interface in simulated browser tabs. The server and tests apply migrations from `drizzle/meta/_journal.json` in order.
+Run `npm test` to check the games and guides, two-player room requests, and the interface in simulated browser tabs. The server and tests apply migrations from `drizzle/meta/_journal.json` in order.
 
 ## Build for Codex Sites
 
-Run `npm ci` and `npm run build`. The `dist/` directory contains the Worker, hosting manifest, and SQLite migrations. The hosted app uses a D1 binding named `DB` so both players see the same room.
+Run `npm ci` and `npm run verify` to run the test suite, build the Worker and verify every bundled asset and game with a synthetic pair of players. The `dist/` directory contains the Worker, hosting manifest, and SQLite migrations. The hosted app uses a D1 binding named `DB` so both players see the same room.
 
-Rooms close after two hours of inactivity. Visits and room requests trigger periodic cleanup of expired records in batches of 100. With no traffic, expired records can remain in storage until the next request. They cannot be opened after expiry.
+Expired links immediately lose access. Visits and room requests trigger cleanup of expired records in batches of 100. The local server also runs cleanup every minute. The Worker includes an internal scheduled handler, which needs a separate platform trigger for unattended cleanup. With no traffic and no trigger, expired records can remain in storage until the next request.
 
 Room creation is limited to 12 starts per network address per clock minute. Joining and playing are unaffected. The counter uses a per-minute hash of the address supplied by the edge, or the local socket address in development. Requests without an address share one counter. The app stores no raw address in the counter table. A blocked creation returns HTTP 429 with a `Retry-After` header.

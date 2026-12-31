@@ -87,13 +87,7 @@
 }
 .prompt-example h3 { margin: 0; color: var(--muted); font-size: .83rem; font-weight: 750; }
 .prompt-example p { margin-top: 3px; color: var(--ink); font-size: .92rem; overflow-wrap: anywhere; }
-#shared-questions {
-  padding-inline-start: 1.4rem;
-  margin: 6px 0 0;
-  font-size: .92rem;
-  overflow-wrap: anywhere;
-}
-#shared-questions li + li { margin-top: 4px; }
+#custom-preview { overflow-wrap: anywhere; }
 .prompt-settings-actions { justify-content: space-between; margin-top: 16px; }
 .prompt-settings-actions .picker-actions { margin-left: auto; }
 #prompt-settings-error { margin: 10px 0 0; }
@@ -107,7 +101,9 @@
   background: #f3f5ec;
 }
 
-.prompt-deck-library h3 { margin: 0; color: var(--ink); font-size: .97rem; }
+.prompt-deck-library summary { margin: -9px -6px; padding: 10px 6px; min-height: 44px; cursor: pointer; color: var(--ink); font-weight: 720; }
+.prompt-deck-library summary:hover { text-decoration: underline; text-underline-offset: .18em; }
+.prompt-deck-library[open] summary { margin-bottom: 0; }
 .prompt-deck-library label { margin-top: 10px; }
 .prompt-deck-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
 .prompt-deck-actions .action-button { min-height: 40px; padding: 7px 10px; font-size: .875rem; }

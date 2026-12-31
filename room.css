@@ -51,7 +51,9 @@ button:disabled, button[aria-disabled="true"] { cursor: default; }
 
 .shell { width: min(1120px, calc(100% - 64px)); margin: 0 auto; }
 .site-header { border-bottom: 1px solid #e5e7db; }
-.header-inner { min-height: 77px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.header-inner { min-height: 77px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding-block: 8px; }
+.header-tools { display: flex; gap: 8px; margin-left: auto; }
+.header-tools:has(> [hidden] + [hidden]) { display: none; }
 
 .wordmark { font-size: 1.6rem; }
 
@@ -87,6 +89,7 @@ h1, h2, p { margin: 0; }
 .room-shell:has(.room-layout[data-lobby="false"]) .room-heading { margin-bottom: 10px; }
 .room-shell:has(.room-layout[data-lobby="false"]) .room-heading h1 { font-size: clamp(2.35rem, 5.6vw, 3.55rem); }
 .game-rules { max-width: 53ch; color: var(--muted); font-size: 1rem; }
+#play-privacy { margin-top: 4px; font-size: .9rem; font-weight: 650; }
 
 .how-to-play { grid-column: 1 / -1; }
 .how-to-play summary {
@@ -163,6 +166,9 @@ h1, h2, p { margin: 0; }
   transition: none;
 }
 .quiet-button:disabled { color: #69766d; border-color: #dce0d3; }
+.end-room:not(:disabled) { --quiet-hover: #883b2b; color: #883b2b; border-color: #d9b7a9; }
+#confirm-end:not(:disabled) { background: #903d2d; }
+#confirm-end:not(:disabled):hover { background: #6d2b20; }
 
 @media (hover: hover) {
   .quiet-button:not(:disabled, [aria-disabled="true"]):hover {
@@ -188,8 +194,8 @@ h1, h2, p { margin: 0; }
 .game-picker h2 + p { margin-top: 7px; color: var(--muted); font-size: .9rem; }
 .restart-dialog { width: min(440px, calc(100% - 28px)); }
 .restart-dialog .picker-actions { margin-top: 20px; }
-.restart-dialog #restart-detail { font-size: 1rem; }
-#restart-wait, #restart-error { margin: 12px 0 0; }
+.restart-dialog #restart-detail, .restart-dialog #end-detail { font-size: 1rem; }
+#restart-wait, #restart-error, #end-error { margin: 12px 0 0; }
 #restart-update {
   margin-top: 12px;
   padding: 10px 12px;
@@ -601,6 +607,18 @@ h1, h2, p { margin: 0; }
 .notice-mark { display: grid; place-items: center; margin: 0 auto 18px; width: 54px; height: 54px; border-radius: 50%; background: var(--sage); font-size: 1.55rem; }
 .notice-panel .action-button { margin-top: 22px; }
 .notice-panel h1:focus { outline: none; }
+.notice-panel:has(#guest-welcome:not([hidden])) { padding: clamp(22px, 5vw, 42px); margin-top: 0; }
+#guest-welcome > p, .notice-panel:has(#guest-welcome:not([hidden])) #notice-detail { max-width: 42ch; }
+#guest-welcome .action-button { min-width: 148px; margin-top: 12px; }
+.room-privacy { margin-top: 14px; color: var(--muted); font-size: .92rem; }
+.room-privacy summary { width: fit-content; min-height: 44px; padding: 10px 0; color: var(--action); cursor: pointer; font-weight: 730; }
+.room-privacy summary:hover { text-decoration: underline; text-underline-offset: .18em; }
+#guest-welcome summary { margin-inline: auto; }
+.room-privacy p, .notice-panel .room-privacy p { text-align: left; margin: 0 0 10px; max-width: 74ch; }
+#room-footer .room-privacy { margin-top: 18px; padding-top: 5px; border-top: 1px solid var(--line); }
+#expiry-warning { position: sticky; top: 8px; z-index: 4; background: #fff1cb; border-color: #cda661; }
+#expiry-detail { color: var(--ink); font-weight: 650; }
+#expiry-error { margin: 0; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -618,8 +636,13 @@ h1, h2, p { margin: 0; }
 
 @media (max-width: 465px) {
   .header-inner { min-height: 63px; gap: 8px; }
+  .header-tools:has(#change-game:not([hidden])):has(#end-room:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    width: 100%;
+  }
   .wordmark { font-size: clamp(1.14rem, 7vw, 1.43rem); }
-  #change-game { padding-inline: 10px; font-size: .84rem; }
+  .header-tools .action-button { padding-inline: 10px; font-size: .875rem; }
   .game-options { grid-template-columns: 1fr; }
   .room-heading { margin-bottom: 16px; }
   .room-heading .action-button { justify-self: start; min-height: 42px; padding-block: 9px; }
@@ -667,4 +690,8 @@ h1, h2, p { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .action-button { transition: none; }
+}
+
+@media (max-height: 420px) {
+  #expiry-warning { position: static; }
 }

@@ -1,10 +1,11 @@
 import { GAME_IDS, createGame, gameView, hideMismatch, isFreePlay, playMove } from './rules.mjs';
-import { configurePrompts, promptView, trackPromptTurn } from './prompts.mjs';
+import { configurePrompts, discardLegacyDeck, promptView, trackPromptTurn } from './prompts.mjs';
 import { canApplyMove, moveTargets, recordBoardChange, revisions } from './room-sync.mjs';
 import { createCleanup, creationDelay } from './room-limits.mjs';
 import { libraries } from './scene-library.js';
 
 const ROOM_IDLE_LIMIT = 2 * 60 * 60 * 1000;
+const ROOM_LIFETIME = 4 * 60 * 60 * 1000;
 const ONLINE_LIMIT = 30_000;
 const PING_INTERVAL = 8_000;
 const REVEAL_DURATION = 1_700;
@@ -13,12 +14,14 @@ const MAX_BODY_SIZE = 16 * 1024;
 const HEADERS = {
   'Cache-Control': 'no-store',
   'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   'X-Content-Type-Options': 'nosniff',
   'X-Robots-Tag': 'noindex, nofollow',
 };
 
-const API_PATH = /^\/api\/rooms\/([a-f0-9]{24})(?:\/(join|move|reset|switch|prompt))?$/;
-const ROOM_PAGE = /^\/room\/[a-f0-9]{24}\/?$/;
+// Older links and tabs still work. New clients keep the invite out of paths.
+const API_PATH = /^\/api\/rooms(?:\/([a-f0-9]{24}))?(?:\/(view|join|move|reset|switch|prompt|keep-open|end))?$/;
+const ROOM_PAGE = /^\/room(?:\/[a-f0-9]{24})?\/?$/;
 
 class RequestError extends Error {
   constructor(status, message) {
@@ -44,7 +47,7 @@ function onlinePlayers(room, now) {
   return room.seats.map((seat) => Boolean(seat && now - seat.seenAt < ONLINE_LIMIT));
 }
 
-function playerView(room, player, now) {
+function playerView(room, player, now, expiresAt) {
   return {
     id: room.id,
     game: room.game,
@@ -55,7 +58,9 @@ function playerView(room, player, now) {
     round: room.round ?? 0,
     boardVersion: revisions(room).board,
     state: room.game === null ? null : gameView(room.game, room.state, player),
-    prompts: promptView(room.prompts),
+    prompts: promptView(room.prompts, player === 0),
+    remainingMs: expiresAt - now,
+    atLifetimeLimit: expiresAt >= room.hardExpiresAt,
   };
 }
 
@@ -98,6 +103,7 @@ async function createRoom(db, game, now) {
     const room = {
       id: randomHex(12),
       game,
+      hardExpiresAt: now + ROOM_LIFETIME,
       seats: [{ token, seenAt: now }, null],
       version: 0,
       round: 0,
@@ -111,7 +117,7 @@ async function createRoom(db, game, now) {
     ).bind(room.id, now + ROOM_IDLE_LIMIT, JSON.stringify(room)).run();
 
     if (inserted.meta.changes) {
-      return { id: room.id, token, room: playerView(room, 0, now) };
+      return { id: room.id, token, room: playerView(room, 0, now, now + ROOM_IDLE_LIMIT) };
     }
   }
   throw new RequestError(503, 'A room could not be created. Please try again.');
@@ -133,6 +139,7 @@ function startNextRound(room, game) {
   room.firstTurn = room.game === null ? 0 : 1 - room.firstTurn;
   room.game = game;
   room.state = saved || createGame(game, room.firstTurn, previousState);
+  if (game === 'prompt-wheel') delete room.wheelLabels;
   room.hideAt = null;
   recordBoardChange(room);
   room.round = room.version;
@@ -155,11 +162,12 @@ function playRoomMove(room, player, move) {
   return true;
 }
 
-function useRoom(room, action, body, now) {
+function useRoom(room, action, body, now, expiresAt) {
   const { token } = body;
   const changes = revisions(room);
   let player = room.seats.findIndex((seat) => seat && seat.token === token);
-  let changed = false;
+  let changed = discardLegacyDeck(room);
+  let activity = false;
 
   // A tab's seat token takes precedence, including for rooms opened before
   // browser recovery was available. Recovery keys are only accepted on join.
@@ -172,6 +180,7 @@ function useRoom(room, action, body, now) {
 
   if (action === 'join' && player < 0) {
     if (token) throw new RequestError(403, 'This seat is unavailable.');
+    if (body.resumeOnly) return { changed: false, data: { needsJoin: true } };
     if (room.seats[1]) throw new RequestError(409, 'This room already has two players.');
     player = 1;
     room.seats[player] = { token: randomHex(24), seenAt: now };
@@ -180,21 +189,32 @@ function useRoom(room, action, body, now) {
   }
 
   if (player < 0) throw new RequestError(403, 'Open the invite link to join this room.');
+  if (player !== 0 && (action === 'keep-open' || (action === 'prompt' && body.action !== 'skip'))) {
+    throw new RequestError(403, 'Only the host can do that.');
+  }
   if (action !== 'join' && action !== 'view' &&
       (!Number.isSafeInteger(body.version) || body.version < 0 || body.version > room.version)) throw conflict();
 
+  if (action === 'keep-open' && expiresAt < room.hardExpiresAt) {
+    room.version += 1;
+    activity = true;
+  }
+
   if (action === 'prompt') {
-    const saving = body.action === 'save';
-    if (body.version < (saving ? changes.settings : changes.prompts)) {
+    const saving = body.action === 'save' || body.action === 'share';
+    if (body.version < (body.action === 'save' ? changes.settings : changes.prompts)) {
       throw new RequestError(409, saving
-        ? 'Your partner changed the prompt settings. Close and reopen them to see the latest choices.'
+        ? 'The prompt changed. Reopen settings to see the latest question.'
         : 'The prompt changed. Check the current question before trying again.');
     }
+    const alreadyOff = !room.prompts && body.action === 'save' && body.deck === 'off';
     const error = configurePrompts(room, body);
     if (error) throw new RequestError(400, error);
-    changes.prompts = ++room.version;
-    if (saving) changes.settings = room.version;
-    changed = true;
+    if (!alreadyOff) {
+      changes.prompts = ++room.version;
+      if (saving) changes.settings = room.version;
+      activity = true;
+    }
   }
 
   if (action === 'switch') {
@@ -203,7 +223,7 @@ function useRoom(room, action, body, now) {
     if (version < changes.board) throw conflict();
     if (game !== room.game) {
       startNextRound(room, game);
-      changed = true;
+      activity = true;
     }
   }
 
@@ -245,34 +265,60 @@ function useRoom(room, action, body, now) {
       if (body.version < changes.board) throw conflict();
       startNextRound(room, room.game);
     }
-    changed = true;
+    activity = true;
   }
 
-  const view = playerView(room, player, now);
+  // Presence pings, recovery, joining and automatic tile reveals are storage
+  // changes, but only a deliberate player action can extend the deadline.
+  if (activity) expiresAt = Math.min(now + ROOM_IDLE_LIMIT, room.hardExpiresAt);
+  const view = playerView(room, player, now, expiresAt);
   const data = { room: view };
   if (action === 'join') {
     data.token = seat.token;
     data.canRejoin = Boolean(rejoinKey && seat.rejoinKey === rejoinKey);
   }
-  return { changed, data };
+  return { changed: changed || activity, data, expiresAt };
 }
 
-async function openRoom(db, id, action, body, now) {
+async function openRoom(db, id, action, body, clock) {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const record = await db.prepare(
       'SELECT revision, expires_at, payload FROM rooms WHERE id = ?',
     ).bind(id).first();
 
     if (!record) throw new RequestError(404, 'This room is unavailable. Ask for a new invite link.');
-    if (record.expires_at <= now) throw expiredRoom();
-
+    const now = clock();
     const room = JSON.parse(record.payload);
-    const { changed, data } = useRoom(room, action, body, now);
-    if (!changed) return data;
+    // During a rollout an older worker may still have moved the idle
+    // deadline. Always enforce the fixed limit independently on read.
+    const deadline = Math.min(record.expires_at, room.hardExpiresAt ?? Infinity);
+    if (deadline <= now) {
+      // Another request may already have extended a still-live room.
+      const expired = await db.prepare('DELETE FROM rooms WHERE id = ? AND revision = ?')
+        .bind(id, record.revision).run();
+      if (expired.meta.changes) throw expiredRoom();
+      continue;
+    }
+
+    if (action === 'end') {
+      if (!body.token || room.seats[0].token !== body.token) {
+        throw new RequestError(403, 'Only the host can end this room.');
+      }
+      // The host seat never changes. Delete the whole row, including parked
+      // boards. Concurrent writers only UPDATE, so none can recreate the room.
+      await db.prepare('DELETE FROM rooms WHERE id = ?').bind(id).run();
+      return { ended: true };
+    }
+    // Old rows have an idle deadline but no creation timestamp. Anchor their
+    // one-time cap to the last recorded activity, never the next poll.
+    const legacy = !room.hardExpiresAt || deadline !== record.expires_at;
+    room.hardExpiresAt ??= record.expires_at - ROOM_IDLE_LIMIT + ROOM_LIFETIME;
+    const { changed, data, expiresAt } = useRoom(room, action, body, now, deadline);
+    if (data.needsJoin || (!changed && !legacy)) return data;
 
     const saved = await db.prepare(
       'UPDATE rooms SET revision = revision + 1, expires_at = ?, payload = ? WHERE id = ? AND revision = ?',
-    ).bind(now + ROOM_IDLE_LIMIT, JSON.stringify(room), id, record.revision).run();
+    ).bind(expiresAt, JSON.stringify(room), id, record.revision).run();
 
     if (saved.meta.changes) return data;
   }
@@ -281,6 +327,15 @@ async function openRoom(db, id, action, body, now) {
 
 function json(data, status = 200) {
   return Response.json(data, { status, headers: HEADERS });
+}
+
+function roomResponse(result, legacy) {
+  // A tab still running the previous bundle reads prompts.custom.length.
+  // Supply its expected shape without sending any private questions.
+  if (legacy && result.room) {
+    result.room.prompts = { deck: 'off', frequency: 'three-turns', custom: [], ...result.room.prompts };
+  }
+  return json(result);
 }
 
 export function createHandler(assets, clock = Date.now) {
@@ -311,12 +366,16 @@ export function createHandler(assets, clock = Date.now) {
         }
 
         const match = API_PATH.exec(pathname);
-        if (match && !match[2] && request.method === 'GET') {
-          const token = request.headers.get('X-Room-Token');
-          return json(await openRoom(env.DB, match[1], 'view', { token }, now));
-        }
-        if (match?.[2] && request.method === 'POST') {
-          return json(await openRoom(env.DB, match[1], match[2], await readBody(request), now));
+        const id = match?.[1] ?? request.headers.get('X-Room-Id');
+        if (match && id && /^[a-f0-9]{24}$/.test(id)) {
+          const action = match[2] ?? 'view';
+          if (action === 'view' && request.method === 'GET') {
+            const token = request.headers.get('X-Room-Token');
+            return roomResponse(await openRoom(env.DB, id, 'view', { token }, clock), match[1]);
+          }
+          if (action !== 'view' && request.method === 'POST') {
+            return roomResponse(await openRoom(env.DB, id, action, await readBody(request), clock), match[1]);
+          }
         }
 
         return json({ error: 'This action is unavailable.' }, 404);
@@ -339,7 +398,7 @@ export function createHandler(assets, clock = Date.now) {
       });
     } catch (error) {
       if (error instanceof RequestError) return json({ error: error.message }, error.status);
-      console.error('Room request failed', error.message);
+      console.error('Room request failed.');
       return json({ error: 'There was a problem connecting to the game. Please try again.' }, 500);
     } finally {
       if (env?.DB && (pathname === '/' || pathname.startsWith('/api/') || ROOM_PAGE.test(pathname))) {

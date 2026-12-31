@@ -6,6 +6,7 @@ import { localDatabase } from './local-db.mjs';
 import { parseArgs } from 'node:util';
 import { ASSET_TYPES } from './assets.mjs';
 import { createHandler } from './rooms.mjs';
+import { scheduledCleanup } from './room-limits.mjs';
 
 const args = parseArgs({
   options: {
@@ -21,10 +22,14 @@ const { DB } = localDatabase();
 const assets = new Map();
 const handler = createHandler(assets);
 
+setInterval(() => {
+  scheduledCleanup(null, { DB }).catch(() => console.error('Room cleanup failed. Will retry in a minute.'));
+}, 60_000).unref();
+
 createServer(async (incoming, outgoing) => {
   try {
     const path = incoming.url.split('?')[0];
-    const assetPath = path === '/' ? '/index.html' : path.startsWith('/room/') ? '/room.html' : path;
+    const assetPath = path === '/' ? '/index.html' : path === '/room' || path.startsWith('/room/') ? '/room.html' : path;
     if (ASSET_TYPES.has(assetPath)) {
       const body = await readFile(new URL('.' + assetPath, import.meta.url));
       assets.set(assetPath, { type: ASSET_TYPES.get(assetPath), body });
@@ -42,9 +47,9 @@ createServer(async (incoming, outgoing) => {
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body) await pipeline(Readable.fromWeb(response.body), outgoing);
     else outgoing.end();
-  } catch (error) {
+  } catch {
     if (!outgoing.headersSent) outgoing.writeHead(500);
-    console.error('Local request failed', error.message);
+    console.error('Local request failed.');
     outgoing.end();
   }
 }).listen(port, host, () => {

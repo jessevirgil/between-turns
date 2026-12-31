@@ -20,10 +20,11 @@ await build({
   stdin: {
     contents: `
       import { createHandler } from './rooms.mjs';
+      import { scheduledCleanup } from './room-limits.mjs';
       const assets = new Map(${JSON.stringify(assets)}.map(([path, type, base64]) => [
         path, { type, body: Uint8Array.from(atob(base64), (character) => character.charCodeAt(0)) },
       ]));
-      export default { fetch: createHandler(assets) };
+      export default { fetch: createHandler(assets), scheduled: scheduledCleanup };
     `,
     resolveDir: folder('.'),
     sourcefile: 'sites-worker.mjs',

@@ -9,8 +9,9 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node server.mjs",
-    "test": "node --test",
-    "build": "node build.mjs"
+    "test": "node --test \"test/*.test.mjs\"",
+    "build": "node build.mjs",
+    "verify": "npm test && npm run build && node scripts/verify-worker.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

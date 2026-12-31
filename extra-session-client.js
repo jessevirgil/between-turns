@@ -249,6 +249,7 @@ function setupDraw({ board, move }) {
   guess.type = 'text';
   guess.maxLength = 64;
   guess.autocomplete = 'off';
+  guess.spellcheck = false;
   guess.required = true;
   field.append(guess);
   const send = element('button', 'action-button primary-button', 'Guess');
@@ -459,6 +460,8 @@ function setupWheel({ board, move }) {
     input.type = 'text';
     input.required = true;
     input.maxLength = 42;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
     input.addEventListener('input', () => input.setCustomValidity(''));
     field.append(input);
     form.append(field);

@@ -27,7 +27,10 @@
         <span><span class="initial-b">b</span>e<span class="inner-t">t</span>ween</span>
         <span><span class="initial-t">t</span>urns</span>
       </a>
-      <button class="action-button quiet-button" id="change-game" type="button" aria-haspopup="dialog" hidden>Change game</button>
+      <div class="header-tools">
+        <button class="action-button quiet-button" id="change-game" type="button" aria-haspopup="dialog" hidden>Change game</button>
+        <button class="action-button quiet-button end-room" id="end-room" type="button" aria-haspopup="dialog" hidden>End room</button>
+      </div>
     </div>
   </header>
 
@@ -36,16 +39,34 @@
       <span class="notice-mark" aria-hidden="true">✦</span>
       <h1 id="notice-title" tabindex="-1">Opening your room</h1>
       <p id="notice-detail" role="status">Getting the game ready…</p>
+      <div id="guest-welcome" hidden>
+        <p>You’ll both see what you share in games. Leave out names and private details. For voice or video, keep your usual call open.</p>
+        <details class="room-privacy" id="room-privacy">
+          <summary>Room privacy</summary>
+          <p>Share the link only with your partner. To rejoin while the room is open, use the same browser and device. Anyone with the link and access to that browser profile could return as you.</p>
+          <p>We keep the board, shared text, drawings and current question so you can play together. Some boards stay in the room when you switch games. Your call stays separate.</p>
+          <p>The host can end the room for both players. After 2 hours without activity, the room closes. The host can extend that time. Every room closes after 4 hours at most, and its link stops working.</p>
+          <p>Ending the room removes its game data from the app’s database. Timed-out rooms are cleared during cleanup, which may happen later. The host’s saved decks stay in their browser.</p>
+        </details>
+        <button class="action-button primary-button" type="button" id="join-room">Join room</button>
+      </div>
       <button class="action-button primary-button" type="button" id="retry" hidden>Try again</button>
       <a class="action-button primary-button" href="/" id="notice-home" hidden>Go to home page</a>
     </section>
 
     <div id="room" hidden>
+      <div id="expiry-warning" class="timing-notice" hidden>
+        <p id="expiry-detail" role="status" aria-atomic="true"></p>
+        <button class="action-button quiet-button" id="keep-room-open" type="button" hidden>Keep room open</button>
+        <p id="expiry-error" class="picker-error" role="alert" hidden></p>
+      </div>
+      <p id="room-time-status" class="sr-only" role="status"></p>
       <div class="room-heading">
         <div>
           <div class="game-kind" id="game-kind"></div>
           <h1 id="game-title" tabindex="-1"></h1>
           <p id="game-rules" class="game-rules"></p>
+          <p id="play-privacy" class="game-rules" hidden>Keep names and private details out of the game.</p>
         </div>
         <details class="how-to-play" id="how-to-play" hidden>
           <summary>
@@ -113,7 +134,7 @@
               <span class="invite-chip chip-one">✦</span><span class="invite-chip chip-two">✳︎</span>
             </div>
             <h2 id="invite-title">Invite someone</h2>
-            <p id="invite-detail">Send this link to the other player. It works for every game in this room.</p>
+            <p id="invite-detail">Send this link only to your partner. It works for every game in this room.</p>
             <button class="action-button primary-button copy-button" id="copy-link" type="button">
               <span class="copy-icon" aria-hidden="true"></span><span id="copy-label">Copy invite link</span>
             </button>
@@ -165,8 +186,19 @@
           <p class="picker-error" id="lobby-prompt-error" role="status" hidden></p>
         </section>
       </div>
+      <div id="room-footer"></div>
     </div>
   </main>
+
+  <dialog class="game-picker restart-dialog" id="end-dialog" aria-labelledby="end-title" aria-describedby="end-detail">
+    <h2 id="end-title">End this room for both of you?</h2>
+    <p id="end-detail">The link will stop working. You’ll both lose this game, saved boards and the shared question. Decks you saved in this browser will stay here.</p>
+    <p class="picker-error" id="end-error" role="alert" hidden></p>
+    <div class="picker-actions">
+      <button class="action-button quiet-button" type="button" id="cancel-end" autofocus>Cancel</button>
+      <button class="action-button primary-button" type="button" id="confirm-end">End room</button>
+    </div>
+  </dialog>
 
   <dialog class="game-picker restart-dialog" id="restart-dialog" aria-labelledby="restart-title" aria-describedby="restart-detail">
     <h2 id="restart-title">Start a new round?</h2>
@@ -199,9 +231,9 @@
   </dialog>
 
   <dialog class="game-picker prompt-settings" id="prompt-settings" aria-labelledby="prompt-settings-title" aria-describedby="prompt-settings-help">
-    <form id="prompt-form">
+    <form id="prompt-form" autocomplete="off">
       <h2 id="prompt-settings-title">Conversation prompts</h2>
-      <p id="prompt-settings-help">Choose a deck to turn on questions for both players. Only you see this preview.</p>
+      <p id="prompt-settings-help">Choose a deck or share a question of your own. Only you see this preview.</p>
       <label for="prompt-deck">Question deck</label>
       <select id="prompt-deck">
         <option value="off">Off</option>
@@ -211,27 +243,25 @@
         <option value="getting-to-know-you">Getting to know you</option>
         <option value="custom">Custom prompts</option>
       </select>
-      <label for="prompt-frequency">When questions appear</label>
-      <select id="prompt-frequency" aria-describedby="prompt-frequency-help">
-        <option value="three-turns">Every 3 turns</option>
-        <option value="turn">Every turn</option>
-        <option value="highlight">Captures and matches</option>
-      </select>
-      <p id="prompt-frequency-help" class="prompt-field-note" role="status" hidden></p>
+      <div id="prompt-timing">
+        <label for="prompt-frequency">When questions appear</label>
+        <select id="prompt-frequency" aria-describedby="prompt-frequency-help">
+          <option value="three-turns">Every 3 turns</option>
+          <option value="turn">Every turn</option>
+          <option value="highlight">Captures and matches</option>
+        </select>
+        <p id="prompt-frequency-help" class="prompt-field-note" role="status" hidden></p>
+      </div>
       <section class="prompt-example" id="prompt-example" aria-labelledby="prompt-example-title" hidden>
         <h3 id="prompt-example-title">Example question</h3>
         <p id="prompt-example-text"></p>
       </section>
-      <section class="prompt-example" id="shared-prompts" aria-labelledby="shared-title" hidden>
-        <h3 id="shared-title">Custom questions shared in this room</h3>
-        <ol id="shared-questions"></ol>
-      </section>
       <div id="custom-prompt-field" hidden>
         <label for="custom-prompts">Your questions</label>
-        <textarea id="custom-prompts" rows="4" maxlength="1932" aria-describedby="custom-prompt-help"></textarea>
+        <textarea id="custom-prompts" rows="4" maxlength="1932" autocomplete="off" spellcheck="false" aria-describedby="custom-prompt-help"></textarea>
         <p id="custom-prompt-help" class="prompt-field-note">Write up to 12 questions, one per line. Each can have up to 160 characters. Don’t enter names or private details.</p>
-        <section class="prompt-deck-library" aria-labelledby="saved-prompt-decks-title">
-          <h3 id="saved-prompt-decks-title">Saved decks</h3>
+        <details class="prompt-deck-library">
+          <summary>Saved decks</summary>
           <div id="saved-prompt-deck-picker" hidden>
             <label for="saved-prompt-deck">Saved deck</label>
             <select id="saved-prompt-deck"></select>
@@ -248,7 +278,7 @@
             </div>
           </div>
           <label for="prompt-deck-name">Deck name</label>
-          <input id="prompt-deck-name" type="text" maxlength="64" autocomplete="off" aria-describedby="prompt-decks-storage">
+          <input id="prompt-deck-name" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="prompt-decks-storage">
           <p id="prompt-decks-storage" class="prompt-field-note">Save a copy in this browser to use again.</p>
           <div class="prompt-deck-actions">
             <button class="action-button quiet-button" type="button" id="save-prompt-deck" aria-describedby="prompt-decks-storage">Save deck</button>
@@ -261,7 +291,10 @@
           </div>
           <p class="prompt-field-note" id="prompt-export-note">The file includes all saved deck names and questions.</p>
           <p id="prompt-decks-status" class="prompt-field-note prompt-deck-status" role="status"></p>
-        </section>
+        </details>
+        <label for="custom-choice">Question to share</label>
+        <select id="custom-choice" aria-describedby="custom-preview prompt-share-note"></select>
+        <p class="prompt-example" id="custom-preview" hidden></p>
       </div>
       <p class="picker-error" id="prompt-settings-error" role="status" hidden></p>
       <p class="prompt-deck-share-note" id="prompt-share-note" role="status"></p>

@@ -57,25 +57,26 @@ function page(t, path, html) {
 async function createRoom(t, game, prepare) {
   const { DB, database } = localDatabase();
   t.after(() => database.close());
-  const handler = createHandler(new Map());
+  let now = Date.now();
+  const handler = createHandler(new Map(), () => now);
   const fetch = (path, init) => handler(new Request(new URL(path, origin), init), { DB });
   const response = await fetch('/api/rooms', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ game }),
   });
   const { id, token } = await response.json();
-  const saved = () => JSON.parse(database.prepare('SELECT payload FROM rooms WHERE id = ?').get(id).payload);
+  const saved = () => JSON.parse(database.prepare('SELECT payload FROM rooms WHERE id = ?').get(id)?.payload ?? null);
   if (prepare) {
     const room = saved();
     prepare(room.state);
     database.prepare('UPDATE rooms SET payload = ? WHERE id = ?').run(JSON.stringify(room), id);
   }
-  return { id, token, fetch, saved };
+  return { id, token, fetch, saved, advance(ms) { now += ms; } };
 }
 
 // Share only persistent site data between visits. Each open gets a fresh tab
 // with empty session storage and history, just like following the invite again.
-async function visit(t, { id, fetch }, { seat, storage = {}, blocked = false } = {}) {
-  const tab = page(t, '/room/' + id, read('room.html'));
+async function visit(t, { id, fetch }, { seat, storage = {}, blocked = false, legacy = false, preview = false, trace } = {}) {
+  const tab = page(t, (legacy ? '/room/' : '/room#') + id, read('room.html'));
   const w = tab.window;
   w.TextEncoder = TextEncoder;
   Object.defineProperty(w.crypto, 'subtle', { value: crypto.subtle });
@@ -85,14 +86,27 @@ async function visit(t, { id, fetch }, { seat, storage = {}, blocked = false } =
     for (const [name, value] of Object.entries(storage)) w.localStorage.setItem(name, value);
   }
   const joined = Promise.withResolvers();
+  const welcome = tab.find('#guest-welcome');
+  const observer = new w.MutationObserver(() => {
+    if (welcome.hidden) return;
+    observer.disconnect();
+    if (preview) joined.resolve(null);
+    else tab.find('#join-room').click();
+  });
+  observer.observe(welcome, { attributes: true, attributeFilter: ['hidden'] });
   w.fetch = async (path, init) => {
     const response = await fetch(path, init);
-    if (path.endsWith('/join')) joined.resolve(JSON.parse(init.body));
+    if (trace) trace.push({ path, body: init.body, response: await response.clone().json() });
+    if (path.endsWith('/join')) {
+      const body = JSON.parse(init.body);
+      if (!body.resumeOnly || !(await response.clone().json()).needsJoin) joined.resolve(body);
+    }
     return response;
   };
   if (seat) w.sessionStorage.setItem('sbs-room:' + id, seat);
   w.eval(bundle);
   tab.credentials = await joined.promise;
+  observer.disconnect();
   await settle();
   tab.close = () => {
     const data = { ...w.localStorage };
@@ -125,7 +139,7 @@ test('both players can close their tabs, reopen the original invite and continue
     assert.equal(tab.credentials.token, undefined);
     assert.match(tab.find('#player-name-' + player).textContent, /you/);
     assert.equal(tab.window.sessionStorage.getItem('sbs-room:' + id), before.seats[player].token);
-    assert.equal(tab.find('#invite-link').value, origin + '/room/' + id);
+    assert.equal(tab.find('#invite-link').value, origin + '/room#' + id);
     assert.equal(tab.find('#seat-warning').hidden, true);
     assert.match(tab.find('#invite-detail').textContent, /rejoin/);
     assert.equal(tab.all('.tic-cell')[4].dataset.mark, '0');
@@ -287,30 +301,56 @@ test('an updated restart warning stays open until the player decides', async t =
   assert.ok(saved().state.cells.every(cell => !cell));
 });
 
-test('turning off prompts keeps the shared list readable without reactivating a deck', async t => {
-  const { a, b, saved } = await session(t, null);
+test('only the host can publish and only the chosen question leaves the tab, including on guest rejoin', async t => {
+  const site = await createRoom(t, null);
+  const trace = [];
+  const a = await visit(t, site, { seat: site.token, trace });
+  const b = await visit(t, site, { trace });
+  assert.equal(b.find('#open-lobby-prompts').hidden, true);
+  b.find('#open-lobby-prompts').click();
+  assert.equal(b.find('#prompt-settings').open, false);
   a.find('#open-lobby-prompts').click();
   a.set('#prompt-deck', 'custom');
-  a.set('#custom-prompts', 'Favorite day?\nAn easy win?');
+  a.set('#custom-prompts', 'Private test phrase?\nAn easy win?');
   a.find('#save-prompts').click();
-  await settle();
-  a.find('#open-lobby-prompts').click();
-  a.set('#prompt-deck', 'off');
+  assert.equal(a.find('#prompt-settings').open, true);
+  assert.match(a.find('#prompt-settings-error').textContent, /Choose one/);
+  a.set('#custom-choice', 'An easy win?');
+  assert.equal(a.find('#custom-preview').textContent, 'An easy win?');
+  a.set('#custom-prompts', 'Private test phrase?\nAn easy win?\nAnother?');
+  assert.equal(a.find('#custom-choice').value, '');
+  a.set('#custom-choice', 'An easy win?');
   a.find('#save-prompts').click();
   await settle();
   await b.refresh();
-  b.find('#open-lobby-prompts').click();
-  assert.equal(b.find('#prompt-deck').value, 'off');
-  assert.equal(b.find('#shared-prompts').hidden, false);
-  assert.deepEqual(b.all('#shared-questions li').map(el => el.textContent), ['Favorite day?', 'An easy win?']);
-  b.find('#save-prompts').click();
+  assert.equal(b.find('#prompt-question').textContent, 'An easy win?');
+  assert.equal(b.find('#prompt-next').hidden, true);
+  assert.equal(a.find('#custom-prompts').value, '');
+  assert.deepEqual(site.saved().prompts, { deck: 'custom', question: 'An easy win?' });
+  const back = await visit(t, site, { storage: b.close(), trace });
+  assert.equal(back.find('#prompt-question').textContent, 'An easy win?');
+  back.find('#prompt-skip').click();
   await settle();
-  assert.equal(saved().prompts.deck, 'off');
-  assert.equal(saved().prompts.question, null);
+  await a.refresh();
+  assert.equal(a.find('#prompt-card').hidden, true);
+  assert.doesNotMatch(JSON.stringify(site.saved()), /An easy win/);
+  a.find('#open-lobby-prompts').click();
+  assert.match(a.find('#custom-prompts').value, /Private test phrase/);
+  a.set('#prompt-deck', 'off');
+  a.find('#save-prompts').click();
+  await settle();
+  await back.refresh();
+  assert.equal(site.saved().prompts, null);
+  assert.ok(trace.every(entry => !entry.path.includes(site.id)));
+  assert.doesNotMatch(JSON.stringify(trace), /Private test phrase|Another\?/);
+  assert.doesNotMatch(JSON.stringify(a.window.localStorage), /Private test phrase/);
+  assert.doesNotMatch(back.doc.body.innerHTML, /Private test phrase|An easy win/);
 });
 
-test('a stale prompt editor cannot overwrite the other player’s settings after polling', async t => {
-  const { a, b, saved } = await session(t, null);
+test('a stale prompt editor cannot overwrite the host’s settings in another tab after polling', async t => {
+  const site = await session(t, null);
+  const { a, saved } = site;
+  const b = await visit(t, site, { seat: site.token });
   for (const tab of [a, b]) tab.find('#open-lobby-prompts').click();
   b.set('#prompt-deck', 'feelings');
   a.set('#prompt-deck', 'check-in');
@@ -321,7 +361,30 @@ test('a stale prompt editor cannot overwrite the other player’s settings after
   await settle();
   assert.equal(saved().prompts.deck, 'check-in');
   assert.equal(b.find('#prompt-settings').open, true);
-  assert.match(b.find('#prompt-settings-error').textContent, /partner changed/);
+  assert.match(b.find('#prompt-settings-error').textContent, /prompt changed/);
+});
+
+test('a built-in prompt can still appear automatically and be dismissed by the guest', async t => {
+  const { a, b, saved } = await session(t, 'tic-tac-toe');
+  a.find('#open-prompts').click();
+  a.set('#prompt-deck', 'check-in');
+  a.set('#prompt-frequency', 'turn');
+  a.find('#save-prompts').click();
+  await settle();
+  assert.equal(a.find('#prompt-card').hidden, true);
+  a.all('.tic-cell')[2].click();
+  await settle();
+  await b.refresh();
+  assert.ok(saved().prompts.question);
+  assert.equal(b.find('#prompt-question').textContent, saved().prompts.question);
+  assert.equal(b.find('#prompt-next').hidden, true);
+  assert.equal(b.find('#prompt-skip').disabled, false);
+  b.find('#prompt-skip').click();
+  await settle();
+  await a.refresh();
+  assert.equal(a.find('#prompt-card').hidden, true);
+  assert.equal(saved().prompts.question, null);
+  assert.equal(saved().prompts.deck, 'check-in');
 });
 
 test('two open wheel editors preserve independent edits and flag conflicting drafts', async t => {
@@ -386,18 +449,22 @@ function home(t) {
 test('pasted invitations accept normal messages and omitted schemes, but reject other hosts and ambiguous rooms', t => {
   const { set, find, window, location } = home(t);
   const path = '/room/0123456789abcdef01234567';
+  const invite = '/room#0123456789abcdef01234567';
   function join(text) {
     location.path = null;
     set('#join-input', text);
     find('#join-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
     return location.path;
   }
-  for (const text of [path, origin + path, 'test.invalid' + path, 'Join me! ' + origin + path + '.',
+  for (const text of [path, origin + path, invite, origin + invite, 'Join ' + origin + invite + '.',
+    'test.invalid' + path, 'Join me! ' + origin + path + '.',
     '(test.invalid' + path + ')', 'Join:\n' + origin + path,
     'https://side-by-side-games.hometownrival.chatgpt.site' + path + '?abc=123']) {
-    assert.equal(join(text), path, text);
+    assert.equal(join(text), invite, text);
+    assert.equal(find('#join-input').value, '');
   }
-  for (const text of ['https://example.com' + path, 'test.invalid.example.com' + path,
+  for (const text of ['https://example.com' + path, 'test.invalid.example.com' + path, 'https://example.com' + invite,
+    origin + invite + '?x', origin + invite + ' ' + origin + path.replace('1', '3'),
     'https://user@test.invalid' + path, 'test.invalid/room/x', origin + path + ' ' + origin + path.replace('0', '3')]) {
     assert.equal(join(text), null, text);
   }
@@ -423,7 +490,7 @@ test('when session storage is blocked the seat stays in the tab and never enters
   const complete = await created.promise;
   await settle();
   assert.ok(location.reloaded);
-  const path = '/room/' + complete.id;
+  const path = '/room#' + complete.id;
   assert.equal(window.location.href, origin + path);
   const room = page(t, path, read('room.html'));
   blockStorage(room.window);
@@ -697,4 +764,245 @@ test('Wildwood Cards lets players cancel or choose a Rainbow, play special cards
   assert.equal(saved().state.winner, 1);
   assert.equal(b.find('#status-title').textContent, 'You won this round!');
   assert.equal(host.find('#status-title').textContent, 'The other player won this round');
+});
+
+test('a first-time guest sees the privacy note before taking a seat and an old invite remains usable', async t => {
+  const site = await createRoom(t, 'tic-tac-toe');
+  const trace = [];
+  const guest = await visit(t, site, { preview: true, trace, legacy: true });
+  assert.equal(trace.length, 0);
+  assert.deepEqual({ ...guest.window.localStorage }, {});
+  assert.equal(site.saved().seats[1], null);
+  assert.equal(guest.find('#room').hidden, true);
+  assert.match(guest.find('#guest-welcome').textContent, /private details/);
+  assert.match(guest.find('#guest-welcome').textContent, /4 hours/);
+  assert.match(guest.find('#room-privacy').textContent, /cleanup/);
+  assert.match(guest.find('#notice-detail').textContent, /name or account/);
+  const joined = Promise.withResolvers();
+  const fetch = guest.window.fetch;
+  guest.window.fetch = async (...args) => {
+    const result = await fetch(...args);
+    joined.resolve();
+    return result;
+  };
+  guest.find('#join-room').click();
+  guest.find('#join-room').click();
+  await joined.promise;
+  await settle();
+  assert.equal(trace.length, 1);
+  assert.equal(trace[0].path, '/api/rooms/join');
+  assert.equal(guest.window.location.pathname, '/room');
+  assert.equal(guest.window.location.hash, '#' + site.id);
+  assert.equal(guest.find('#room').hidden, false);
+  assert.equal(guest.find('#room-privacy').parentElement.id, 'room-footer');
+  assert.equal(guest.find('#end-room').hidden, true);
+  assert.equal(guest.find('#open-prompts').hidden, true);
+  const storage = guest.close();
+  const resumed = await visit(t, site, { storage, preview: true });
+  assert.equal(resumed.credentials.resumeOnly, true);
+  assert.equal(resumed.find('#room').hidden, false);
+  const another = await createRoom(t, 'tile-match');
+  const second = await visit(t, another, { storage, preview: true });
+  assert.equal(second.find('#guest-welcome').hidden, false);
+  assert.equal(another.saved().seats[1], null);
+});
+
+test('only the host can end a lobby and cancel always keeps the same invitation', async t => {
+  const site = await session(t, null);
+  const { a, b } = site;
+  assert.equal(a.find('#end-room').hidden, false);
+  assert.equal(b.find('#end-room').hidden, true);
+  b.find('#end-room').click();
+  assert.equal(b.find('#end-dialog').open, false);
+  const before = site.saved();
+  const invite = a.find('#invite-link').value;
+  a.find('#end-room').click();
+  assert.equal(a.find('#end-dialog').open, true);
+  assert.equal(a.doc.activeElement, a.find('#cancel-end'));
+  a.find('#cancel-end').click();
+  assert.equal(a.doc.activeElement, a.find('#end-room'));
+  assert.equal(a.find('#invite-link').value, invite);
+  assert.deepEqual(site.saved(), before);
+  site.advance(40_000);
+  await a.refresh();
+  assert.equal(a.find('#player-connection-1').textContent, 'Reconnecting');
+  a.find('#end-room').click();
+  a.find('#confirm-end').click();
+  await settle();
+  assert.equal(site.saved(), null);
+  await b.refresh();
+  for (const tab of [a, b]) {
+    assert.equal(tab.find('#room').hidden, true);
+    assert.equal(tab.find('#notice-title').textContent, 'This room is closed');
+    assert.equal(tab.doc.activeElement, tab.find('#notice-title'));
+    assert.equal(tab.find('#invite-link').value, '');
+    assert.equal(tab.window.location.hash, '#closed');
+    assert.equal(tab.window.history.state, null);
+    assert.equal(tab.window.sessionStorage.length, 0);
+    assert.ok(!JSON.stringify(tab.window.localStorage).includes(site.id));
+  }
+  const rejoin = await visit(t, site, { storage: b.close() });
+  assert.equal(rejoin.find('#notice-title').textContent, 'This room is closed');
+});
+
+test('ending play clears both boards, open dialogs and shared questions but keeps deliberately saved decks only on the host', async t => {
+  const site = await createRoom(t, 'draw-guess');
+  const trace = [];
+  const a = await visit(t, site, { seat: site.token, trace });
+  const b = await visit(t, site, { trace });
+  await a.refresh();
+  assert.equal(a.find('#play-privacy').hidden, false);
+  stroke(a, 1);
+  await settle();
+  a.find('#open-prompts').click();
+  a.set('#prompt-deck', 'custom');
+  a.set('#custom-prompts', 'Private marker?\nShared marker?');
+  a.find('.prompt-deck-library').open = true;
+  a.set('#prompt-deck-name', 'My saved deck');
+  a.find('#save-prompt-deck').click();
+  a.set('#custom-choice', 'Shared marker?');
+  a.find('#save-prompts').click();
+  await settle();
+  await b.refresh();
+  assert.equal(b.find('#prompt-question').textContent, 'Shared marker?');
+  assert.equal(b.find('#prompt-next').hidden, true);
+  assert.equal(site.saved().state.strokes.length, 1);
+  const before = site.saved();
+  a.find('#end-room').click();
+  a.find('#cancel-end').click();
+  assert.deepEqual(site.saved(), before);
+  await switchActivity(a, 'tic-tac-toe');
+  await b.refresh();
+  assert.equal(b.find('#prompt-question').textContent, 'Shared marker?');
+  assert.equal(b.find('#play-privacy').hidden, true);
+  assert.doesNotMatch(JSON.stringify(trace), /Private marker|My saved deck/);
+  const savedDecks = a.window.localStorage.getItem('sbs-custom-prompt-decks:v1');
+  assert.match(savedDecks, /My saved deck/);
+  assert.equal(b.window.localStorage.getItem('sbs-custom-prompt-decks:v1'), null);
+  b.find('#change-game').click();
+  a.find('#end-room').click();
+  a.find('#confirm-end').click();
+  await settle();
+  await b.refresh();
+  assert.equal(site.saved(), null);
+  for (const tab of [a, b]) {
+    assert.equal(tab.find('#game-board').childElementCount, 0);
+    assert.equal(tab.find('#prompt-question').textContent, '');
+    assert.equal(tab.find('#custom-prompts').value, '');
+    assert.equal(tab.find('#game-search').value, '');
+    assert.equal(tab.find('dialog[open]'), null);
+    assert.equal(tab.window.sessionStorage.length, 0);
+    assert.doesNotMatch(tab.doc.body.innerHTML, /Shared marker|Private marker|My saved deck/);
+  }
+  assert.equal(a.window.localStorage.getItem('sbs-custom-prompt-decks:v1'), savedDecks);
+  const next = await createRoom(t, null);
+  const host = await visit(t, next, { seat: next.token, storage: a.close() });
+  assert.equal(host.find('#prompt-card').hidden, true);
+  host.find('#open-lobby-prompts').click();
+  host.set('#prompt-deck', 'custom');
+  assert.equal(host.find('#custom-prompts').value, '');
+  const picker = host.find('#saved-prompt-deck');
+  host.set('#saved-prompt-deck', picker.options[1].value);
+  host.find('#load-prompt-deck').click();
+  assert.match(host.find('#custom-prompts').value, /Private marker/);
+  assert.equal(next.saved().prompts, undefined);
+});
+
+test('both players see the idle warning with different clocks, and only the host can extend before the cap', async t => {
+  const site = await session(t, 'tic-tac-toe');
+  const { a, b, advance } = site;
+  const minute = 60_000;
+  a.window.Date.now = () => Date.now() + 8 * 60 * minute;
+  b.window.Date.now = () => Date.now() - 3 * 60 * minute;
+  const refresh = () => Promise.all([a.refresh(), b.refresh()]);
+  advance(109 * minute);
+  await refresh();
+  assert.equal(a.find('#expiry-warning').hidden, true);
+  advance(minute);
+  await refresh();
+  for (const tab of [a, b]) {
+    assert.equal(tab.find('#expiry-warning').hidden, false);
+    assert.match(tab.find('#expiry-detail').textContent, /10 minutes/);
+    assert.equal(tab.find('#expiry-detail').getAttribute('role'), 'status');
+  }
+  assert.equal(a.find('#keep-room-open').hidden, false);
+  assert.equal(b.find('#keep-room-open').hidden, true);
+  a.find('#keep-room-open').click();
+  await settle();
+  await refresh();
+  assert.equal(a.find('#expiry-warning').hidden, true);
+  assert.equal(b.find('#expiry-warning').hidden, true);
+  assert.match(a.find('#room-time-status').textContent, /kept open/);
+  advance(110 * minute);
+  await refresh();
+  a.find('#keep-room-open').click();
+  await settle();
+  advance(10 * minute);
+  await refresh();
+  for (const tab of [a, b]) {
+    assert.equal(tab.find('#keep-room-open').hidden, true);
+    assert.match(tab.find('#expiry-detail').textContent, /4-hour limit/);
+  }
+  a.find('#open-prompts').click();
+  a.set('#prompt-deck', 'custom');
+  a.set('#custom-prompts', 'Never sent?');
+  advance(10 * minute);
+  await refresh();
+  assert.equal(site.saved(), null);
+  for (const tab of [a, b]) {
+    assert.equal(tab.find('#notice-title').textContent, 'This room is closed');
+    assert.equal(tab.find('#game-board').childElementCount, 0);
+    assert.equal(tab.find('#custom-prompts').value, '');
+    assert.equal(tab.find('dialog[open]'), null);
+    assert.equal(tab.window.sessionStorage.length, 0);
+  }
+});
+
+test('an offline tab wakes past its deadline without exposing a stale board, private draft or seat', async t => {
+  const site = await session(t, 'tic-tac-toe');
+  const { a } = site;
+  a.find('#open-prompts').click();
+  a.set('#prompt-deck', 'custom');
+  a.set('#custom-prompts', 'Private example?');
+  a.window.fetch = async () => { throw new Error('offline'); };
+  Object.defineProperty(a.doc, 'hidden', { value: false });
+  a.window.Date.now = () => Date.now() + 121 * 60_000;
+  a.doc.dispatchEvent(new a.window.Event('visibilitychange'));
+  await settle();
+  assert.equal(a.find('#room').hidden, true);
+  assert.equal(a.find('#game-board').childElementCount, 0);
+  assert.equal(a.find('#custom-prompts').value, '');
+  assert.equal(a.window.sessionStorage.length, 0);
+  assert.equal(a.find('#retry').hidden, false);
+  assert.match(a.find('#notice-detail').textContent, /couldn’t check/);
+});
+
+test('pagehide removes the screen and temporary credentials from a recoverable tab', async t => {
+  const { a, id } = await session(t, 'block-builder');
+  assert.ok(a.window.sessionStorage.getItem('sbs-room:' + id));
+  a.window.dispatchEvent(new a.window.PageTransitionEvent('pagehide', { persisted: true }));
+  assert.equal(a.find('#room').hidden, true);
+  assert.equal(a.find('#game-board').childElementCount, 0);
+  assert.equal(a.window.sessionStorage.length, 0);
+  assert.equal(a.find('#invite-link').value, '');
+});
+
+test('a failed end request leaves the board intact and lets the host try again', async t => {
+  const { a, saved } = await session(t, 'word-guess');
+  const fetch = a.window.fetch;
+  a.window.fetch = async (path, init) => {
+    if (path.endsWith('/end')) throw new Error('bad connection');
+    return fetch(path, init);
+  };
+  a.find('#end-room').click();
+  a.find('#confirm-end').click();
+  await settle();
+  assert.ok(saved());
+  assert.equal(a.find('#end-dialog').open, true);
+  assert.match(a.find('#end-error').textContent, /try again/);
+  assert.equal(a.find('#confirm-end').disabled, false);
+  a.window.fetch = fetch;
+  a.find('#confirm-end').click();
+  await settle();
+  assert.equal(saved(), null);
 });

@@ -145,6 +145,7 @@ function setupCategories({ board, move }) {
   field.id = 'category-suggestion';
   field.required = true;
   field.autocomplete = 'off';
+  field.spellcheck = false;
   field.setAttribute('aria-describedby', 'category-help');
   const help = element('p', 'category-help');
   help.id = 'category-help';

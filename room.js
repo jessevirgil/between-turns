@@ -12,6 +12,7 @@ import { gameGuides } from "./game-guides.js";
 import { restartWarning } from "./room-guidance.js";
 import { createEditQueue } from "./room-edits.js";
 import { rejoinKey } from "./room-seat.js";
+import { createRoomClock } from "./room-clock.js";
 
 const games = {
   "tic-tac-toe": {
@@ -77,6 +78,12 @@ const board = get("game-board");
 const howToPlay = get("how-to-play");
 const resetButton = get("new-round");
 const restartDialog = get("restart-dialog");
+const endButton = get("end-room");
+const endDialog = get("end-dialog");
+const confirmEnd = get("confirm-end");
+const extendButton = get("keep-room-open");
+const guestWelcome = get("guest-welcome");
+const joinButton = get("join-room");
 const invitePanel = get("invite-panel");
 const changeGameButton = get("change-game");
 const chooseGameButton = get("choose-game");
@@ -102,8 +109,10 @@ const edits = createEditQueue({
   render: renderRoom,
   report: showActionError,
 });
-const roomId = /^\/room\/([a-f0-9]{24})\/?$/.exec(window.location.pathname)?.[1];
-const endpoint = "/api/rooms/" + roomId;
+const roomId = /^\/room\/?$/.test(location.pathname) ? /^#([a-f0-9]{24})$/.exec(location.hash)?.[1]
+  : /^\/room\/([a-f0-9]{24})\/?$/.exec(location.pathname)?.[1];
+const invitePath = "/room#" + roomId;
+const clock = createRoomClock({ warn: showExpiryWarning, elapsed: verifyExpiry });
 const storageKey = "sbs-room:" + roomId;
 let room;
 let token;
@@ -116,6 +125,7 @@ let pollTimer;
 let polling = false;
 let copyTimer;
 let pickerOpener;
+let joining = false;
 
 function setText(element, value) {
   if (element.textContent !== value) element.textContent = value;
@@ -324,16 +334,60 @@ function setupTileMatch() {
   };
 }
 
-function showNotice(title, detail, retry = false) {
-  clearTimeout(pollTimer);
-  edits.clear();
+function showExpiryWarning(minutes, atLimit) {
+  const banner = get("expiry-warning");
+  banner.hidden = !minutes;
+  extendButton.hidden = !minutes || atLimit || room?.player !== 0;
+  if (!minutes) {
+    showActionError("", get("expiry-error"));
+    setText(get("expiry-detail"), "");
+    return;
+  }
+  const time = minutes === 1 ? "less than a minute" : minutes + " minutes";
+  const detail = atLimit ? "That’s the 4-hour limit. Start a new room to play longer."
+    : room?.player === 0 ? "Make a move or keep the room open to continue."
+    : "Make a move or ask the host to keep the room open.";
+  setText(get("expiry-detail"), "This room closes in " + time + ". " + detail);
+}
+
+function forgetSeat() {
+  try {
+    sessionStorage.removeItem(storageKey);
+    sessionStorage.removeItem("sbs-pick:" + roomId);
+  } catch {}
+  try {
+    if (history.state?.roomId === roomId) history.replaceState(null, "");
+  } catch {}
+}
+
+function clearRoom() {
   stopped = true;
+  clock.clear();
+  clearTimeout(pollTimer);
+  clearTimeout(copyTimer);
+  edits.clear();
   refreshBoard?.dispose?.();
+  refreshBoard = undefined;
+  room = token = undefined;
+  connected = false;
   gamePicker.close();
   restartDialog.close();
-  prompts.close();
-  changeGameButton.hidden = true;
+  endDialog.close();
+  prompts.dispose();
+  board.replaceChildren();
+  delete board.dataset.game;
+  pickerForm.reset();
+  gameSearch.value = inviteLink.value = "";
+  for (const id of ["last-move-status", "status-title", "status-detail", "game-change-status",
+    "restart-detail", "game-title", "game-kind", "game-rules", "action-error"]) setText(get(id), "");
+  changeGameButton.hidden = endButton.hidden = true;
   roomElement.hidden = true;
+  guestWelcome.hidden = true;
+  document.title = "Game room · Between Turns";
+}
+
+function showNotice(title, detail, retry = false) {
+  clearRoom();
   setText(get("notice-title"), title);
   setText(get("notice-detail"), detail);
   get("retry").hidden = !retry;
@@ -342,8 +396,30 @@ function showNotice(title, detail, retry = false) {
   get("notice-title").focus();
 }
 
+function closedNotice() {
+  forgetSeat();
+  try { history.replaceState(null, "", "/room#closed"); } catch {}
+  showNotice("This room is closed", "This link no longer works. To play again, start a new room or ask for a new invite.");
+}
+
+async function verifyExpiry() {
+  if (!room || stopped) return;
+  // The other player could have extended the room while we were offline.
+  // Clear the board immediately, then verify before declaring it closed.
+  const check = request();
+  showNotice("Checking the room", "The room timer ran out. Checking whether you can still play…");
+  try {
+    await check;
+    window.location.reload();
+  } catch (error) {
+    if (roomClosed(error)) return;
+    forgetSeat();
+    showNotice("Room time is up", "We couldn’t check if the room is still open. Reconnect and try again.", true);
+  }
+}
+
 async function request(path = "", data) {
-  const headers = { Accept: "application/json" };
+  const headers = { Accept: "application/json", "X-Room-Id": roomId };
   const options = { headers, cache: "no-store", signal: AbortSignal.timeout(8000) };
   if (data) {
     headers["Content-Type"] = "application/json";
@@ -352,7 +428,7 @@ async function request(path = "", data) {
   } else if (token) {
     headers["X-Room-Token"] = token;
   }
-  const response = await fetch(endpoint + path, options);
+  const response = await fetch("/api/rooms" + (path || "/view"), options);
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(result.error || "Something interrupted the connection.");
@@ -364,10 +440,11 @@ async function request(path = "", data) {
 
 function roomClosed(error, joining = false) {
   if (error.status === 404 || error.status === 410) {
-    showNotice("This room is closed", "Ask the person who invited you for a new link.");
+    closedNotice();
     return true;
   }
   if ([401, 403].includes(error.status)) {
+    forgetSeat();
     showNotice("Your seat is unavailable", "Open the invite in the same browser on the device you used to join. If that doesn’t work, ask for a new room.");
     return true;
   }
@@ -395,6 +472,7 @@ function receiveRoom(incoming, requestedFrom = room) {
   }
   room = incoming;
   connected = true;
+  clock.update(incoming);
 
   const changedGame = previousGame !== room.game;
   const focusNeedsRestoring = (changedGame || newRound) &&
@@ -405,6 +483,7 @@ function receiveRoom(incoming, requestedFrom = room) {
     setText(get("game-title"), game?.title ?? "Your game room");
     setText(get("game-kind"), game?.kind ?? "");
     setText(get("game-rules"), game?.rules ?? "");
+    get("play-privacy").hidden = !["draw-guess", "mirror-drawing", "category-challenge", "prompt-wheel"].includes(room.game);
     showGameGuide(room.game);
     gamePanel.hidden = !game;
     resetButton.hidden = !game;
@@ -424,7 +503,12 @@ function receiveRoom(incoming, requestedFrom = room) {
     refreshBoard = games[room.game]?.setup({ board, move: submitMove });
   }
   if (initial) {
-    inviteLink.value = window.location.origin + "/room/" + room.id;
+    inviteLink.value = location.origin + invitePath;
+    const privacy = get("room-privacy");
+    privacy.open = false;
+    get("room-footer").append(privacy);
+    endButton.hidden = room.player !== 0;
+    guestWelcome.hidden = true;
     get("seat-warning").hidden = canRejoin;
     notice.hidden = true;
     roomElement.hidden = false;
@@ -437,7 +521,8 @@ function bothReady() {
   return connected && room.players === 2 && room.online.every(Boolean);
 }
 
-function submitMove(move, version = room.version) {
+function submitMove(move, version = room?.version) {
+  if (!room || stopped) return false;
   if (move.action === "stroke" || room.game === "block-builder" || room.game === "music-lab") {
     if (bothReady() && !stopped && (!sending || edits.count)) edits.add(room, move);
     return;
@@ -557,7 +642,9 @@ function renderRoom(previousGame) {
 
   changeGameButton.disabled = !connected || sending;
   chooseGameButton.disabled = !connected || sending;
-  prompts.render(room.prompts, connected && !sending, room.game, room.version);
+  endButton.disabled = confirmEnd.disabled = get("cancel-end").disabled = sending;
+  extendButton.disabled = !connected || sending;
+  prompts.render(room.prompts, connected && !sending, room.game, room.version, room.player === 0);
   if (gamePicker.open) renderPicker(previousGame);
 }
 
@@ -580,8 +667,24 @@ async function poll() {
 
 document.addEventListener("visibilitychange", () => {
   if (!room || document.hidden || stopped) return;
+  clock.tick();
   clearTimeout(pollTimer);
   void poll();
+});
+
+// A back/forward cache snapshot must never redisplay a board from an ended
+// room. A restored document rechecks its seat before rendering anything.
+window.addEventListener("pagehide", () => {
+  if (canRejoin) forgetSeat();
+  clearRoom();
+});
+window.addEventListener("pageshow", event => {
+  if (event.persisted) location.reload();
+});
+window.addEventListener("hashchange", () => {
+  if (canRejoin) forgetSeat();
+  clearRoom();
+  location.reload();
 });
 
 function showActionError(detail = "", error = get("action-error")) {
@@ -603,10 +706,13 @@ function restoreBoardFocus(previous) {
 async function sendAction(action, payload = {}) {
   const switching = action === "switch";
   const prompting = action === "prompt";
-  if (!room || stopped || sending || !(switching || prompting ? connected : room.game && bothReady())) return false;
+  const managing = action === "end" || action === "keep-open";
+  if (!room || stopped || sending || (managing && room.player !== 0)) return false;
+  if (action !== "end" && !(switching || prompting || managing ? connected : room.game && bothReady())) return false;
   const requestedFrom = room;
   const focused = board.contains(document.activeElement) ? document.activeElement : null;
   const errorTarget = switching ? pickerError : prompting ? prompts.errorTarget()
+    : managing ? get(action === "end" ? "end-error" : "expiry-error")
     : action === "reset" && restartDialog.open ? get("restart-error") : undefined;
   let switched = false;
   sending = true;
@@ -615,6 +721,11 @@ async function sendAction(action, payload = {}) {
   try {
     const data = { version: requestedFrom.version, ...payload, token };
     const result = await request("/" + action, data);
+    if (stopped) return false;
+    if (action === "end" && result.ended) {
+      closedNotice();
+      return true;
+    }
     receiveRoom(result.room, requestedFrom);
     switched = switching;
     return result.room;
@@ -622,7 +733,7 @@ async function sendAction(action, payload = {}) {
     if (!stopped && !roomClosed(error) && (action !== "move" || requestedFrom.round === room.round)) {
       const detail = error.status === 409 && payload.move?.action === "customize"
         ? "A label changed. Check the wheel and review your edits before saving again." : error.message;
-      showActionError(detail, errorTarget);
+      showActionError(managing ? "Couldn’t confirm the change. Check your connection and try again." : detail, errorTarget);
     }
     return false;
   } finally {
@@ -682,27 +793,45 @@ function renderPicker(previousGame) {
   setText(switchGameButton, sending ? pendingLabel : buttonLabel);
 }
 
-async function join() {
+function welcomeGuest() {
+  setText(get("notice-title"), "Join the room");
+  setText(get("notice-detail"), "You don’t need a name or account.");
+  guestWelcome.hidden = false;
+  get("notice-title").focus();
+}
+
+async function join(confirmed = false) {
+  if (joining || stopped) return;
+  if (location.hash === "#closed" && !roomId) return closedNotice();
   if (!roomId) {
     showNotice("That link looks incomplete", "Open the full invite link or create a new room.");
     return;
   }
+  joining = true;
+  joinButton.disabled = true;
   try {
     let entry;
     try { if (history.state?.roomId === roomId) entry = history.state; } catch {}
     let savedToken = entry?.token;
     try { savedToken ??= sessionStorage.getItem(storageKey); } catch {}
     const credentials = savedToken ? { token: savedToken } : {};
-    const key = await rejoinKey(roomId);
+    const key = await rejoinKey(roomId, Boolean(savedToken || confirmed));
+    if (stopped) return;
+    if (!savedToken && !confirmed) {
+      if (!key) return welcomeGuest();
+      credentials.resumeOnly = true;
+    }
     if (key) credentials.rejoinKey = key;
     const result = await request("/join", credentials);
+    if (stopped) return;
+    if (result.needsJoin) return welcomeGuest();
     token = result.token;
     canRejoin = result.canRejoin;
     try {
       sessionStorage.setItem(storageKey, token);
-      if (entry) history.replaceState(null, "");
+      history.replaceState(null, "", invitePath);
     } catch {
-      try { history.replaceState({ roomId, token }, ""); } catch {}
+      try { history.replaceState({ roomId, token }, "", invitePath); } catch {}
     }
     receiveRoom(result.room);
     let shouldOpen = entry?.pick;
@@ -712,13 +841,42 @@ async function join() {
       sessionStorage.removeItem(pickerKey);
     } catch {}
     if (shouldOpen && !room.game) openPicker(chooseGameButton);
+    else if (confirmed) get("game-title").focus({ preventScroll: true });
     pollTimer = setTimeout(poll, 750);
   } catch (error) {
-    if (!roomClosed(error, true)) {
+    if (!stopped && !roomClosed(error, true)) {
       showNotice("Couldn’t open the room", "Check your connection and try again.", true);
     }
+  } finally {
+    joining = false;
+    joinButton.disabled = false;
   }
 }
+
+joinButton.addEventListener("click", () => join(true));
+endButton.addEventListener("click", () => {
+  if (room?.player !== 0 || stopped) return;
+  showActionError("", get("end-error"));
+  endDialog.showModal();
+  get("cancel-end").focus();
+});
+get("cancel-end").addEventListener("click", () => endDialog.close());
+endDialog.addEventListener("cancel", event => { if (sending) event.preventDefault(); });
+endDialog.addEventListener("close", () => { if (!stopped) endButton.focus({ preventScroll: true }); });
+confirmEnd.addEventListener("click", async () => {
+  if (!endDialog.open) return;
+  setText(confirmEnd, "Ending…");
+  await sendAction("end");
+  setText(confirmEnd, "End room");
+});
+extendButton.addEventListener("click", async () => {
+  if (extendButton.hidden) return;
+  setText(get("room-time-status"), "");
+  if (await sendAction("keep-open")) {
+    setText(get("room-time-status"), "Room kept open. The 4-hour limit still applies.");
+    if (extendButton.hidden) get("game-title").focus({ preventScroll: true });
+  }
+});
 
 resetButton.addEventListener("click", () => {
   const warning = restartWarning(room.game, room.state);
@@ -793,6 +951,7 @@ pickerForm.addEventListener("submit", (event) => {
 copyButton.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(inviteLink.value);
+    if (stopped) return;
     get("share-fallback").hidden = true;
     setText(copyLabel, "Link copied");
     setText(copyFeedback, "Room link copied.");
@@ -803,6 +962,7 @@ copyButton.addEventListener("click", async () => {
       setText(copyFeedback, "");
     }, 2400);
   } catch {
+    if (stopped) return;
     get("share-fallback").hidden = false;
     inviteLink.focus();
     inviteLink.select();

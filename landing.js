@@ -4,7 +4,7 @@ const joinInput = document.querySelector('#join-input');
 const joinError = document.querySelector('#join-error');
 const createButtons = [...document.querySelectorAll('[data-create]')];
 const createError = document.querySelector('#landing-error');
-const roomPath = /^\/room\/([a-f0-9]{24})\/?$/;
+const legacyPath = /^\/room\/([a-f0-9]{24})\/?$/;
 const previousOrigin = 'https://side-by-side-games.hometownrival.chatgpt.site';
 const catalogTools = document.querySelector('#catalog-tools');
 const catalogSearch = document.querySelector('#catalog-search');
@@ -77,7 +77,7 @@ function invitePath(value) {
     const text = part.replace(/^[<("'“‘\[]+|[>)"'”’\].,;!]+$/g, '');
     let url;
     try {
-      if (part === input && /^\/?room\//.test(text)) {
+      if (part === input && /^\/?room[\/#]/.test(text)) {
         url = new URL(text, window.location.origin);
       } else if (/^(?:https?:)?\/\//i.test(text)) {
         url = new URL(text, window.location.origin);
@@ -88,8 +88,10 @@ function invitePath(value) {
         url = new URL(origin.protocol + '//' + text);
       }
     } catch { continue; }
-    if (!url.username && !url.password && origins.some(site => site.origin === url.origin) && roomPath.test(url.pathname)) {
-      paths.add(url.pathname.replace(/\/$/, ''));
+    if (!url.username && !url.password && origins.some(site => site.origin === url.origin)) {
+      const id = /^\/room\/?$/.test(url.pathname) ? /^#([a-f0-9]{24})$/.exec(url.hash)?.[1]
+        : legacyPath.exec(url.pathname)?.[1];
+      if (id) paths.add('/room#' + id);
     }
   }
   return paths.size === 1 ? paths.values().next().value : null;
@@ -98,7 +100,10 @@ function invitePath(value) {
 joinForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const path = invitePath(joinInput.value);
-  if (path) window.location.assign(path);
+  if (path) {
+    joinInput.value = '';
+    window.location.assign(path);
+  }
   else {
     showMessage(joinError, 'Paste a room invite link from Between Turns.');
     joinInput.focus();
@@ -119,7 +124,7 @@ function canKeepSeat() {
 }
 
 function enterRoom(id, token, pick) {
-  const path = '/room/' + id;
+  const path = '/room#' + id;
   try {
     sessionStorage.setItem('sbs-room:' + id, token);
     if (pick) sessionStorage.setItem('sbs-pick:' + id, '1');

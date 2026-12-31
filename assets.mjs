@@ -15,6 +15,7 @@ export const ASSET_TYPES = new Map([
   ['/wildwood-client.js', 'text/javascript; charset=utf-8'],
   ['/activities.css', 'text/css; charset=utf-8'],
   ['/room-seat.js', 'text/javascript; charset=utf-8'],
+  ['/room-clock.js', 'text/javascript; charset=utf-8'],
   ['/room-edits.js', 'text/javascript; charset=utf-8'],
   ['/room-guidance.js', 'text/javascript; charset=utf-8'],
   ['/game-guides.js', 'text/javascript; charset=utf-8'],

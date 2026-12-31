@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { localDatabase } from '../local-db.mjs';
 import { createHandler } from '../rooms.mjs';
+import { scheduledCleanup } from '../room-limits.mjs';
 import { createGame, gameView, playMove } from '../rules.mjs';
 
 function service(t) {
@@ -10,15 +11,20 @@ function service(t) {
   let now = 1800000000000;
   const worker = () => createHandler(new Map(), () => now);
   const handle = worker();
-  async function request(path, body, { token, address = '192.0.2.1', handler = handle } = {}) {
+  async function request(path, body, { token, address = '192.0.2.1', handler = handle, legacy = false } = {}) {
     const headers = { 'CF-Connecting-IP': address, 'Content-Type': 'application/json' };
     if (token) headers['X-Room-Token'] = token;
+    if (path && !legacy) {
+      const [, id, action = 'view'] = path.split('/');
+      headers['X-Room-Id'] = id;
+      path = '/' + action;
+    }
     const response = await handler(new Request('https://test.invalid/api/rooms' + path, {
       method: body ? 'POST' : 'GET', headers, body: JSON.stringify(body),
     }), { DB });
     return { status: response.status, headers: response.headers, ...await response.json() };
   }
-  return { database, request, worker, advance(ms) { now += ms; } };
+  return { DB, database, request, worker, advance(ms) { now += ms; } };
 }
 
 async function pair(t, game) {
@@ -49,9 +55,9 @@ test('a reserved seat can return after a disconnect, with the same private vote,
     assert.ok(!JSON.stringify(registered).includes(keys[player]));
   }
   const vote = await move(1, { action: 'vote', choice: 'b' });
-  // Only the host remains, keeping the room open for more than two hours.
+  // The other player can still rejoin during the original two-hour window.
   for (let i = 0; i < 3; i++) {
-    advance(60 * 60 * 1000);
+    advance(30 * 60 * 1000);
     const host = await view(0);
     assert.deepEqual(host.online, [true, false]);
     assert.equal(host.state.ownVote, null);
@@ -67,7 +73,7 @@ test('a reserved seat can return after a disconnect, with the same private vote,
   assert.equal(returned.room.version, vote.room.version);
   assert.equal(returned.room.state.ownVote, 'b');
   assert.deepEqual((await view()).online, [true, true]);
-  advance(2 * 60 * 60 * 1000);
+  advance(30 * 60 * 1000);
   assert.equal((await join({ rejoinKey: keys[1] })).status, 410);
 });
 
@@ -181,22 +187,22 @@ test('Draw & Guess accepts articles, punctuation and aliases without partial mat
 
 test('turn order, reserved seats and prompt conflicts survive simultaneous actions', async t => {
   const { move, post, request, path, view, seats, version } = await pair(t, 'tic-tac-toe');
-  const save = { action: 'save', deck: 'custom', frequency: 'turn', custom: ['How are you?'] };
+  const save = { action: 'save', deck: 'check-in', frequency: 'turn' };
   assert.equal((await request(path + '/join', {})).status, 409);
   assert.equal((await request(path + '/join', { token: seats[1] })).room.player, 1);
   assert.equal((await move(1, { index: 1 })).status, 409);
   assert.equal((await post(0, 'prompt', save)).status, 200);
   const result = await move(0, { index: 0 });
-  assert.equal(result.room.prompts.question, save.custom[0]);
+  assert.ok(result.room.prompts.question);
   assert.equal((await post(1, 'prompt', { action: 'skip' }, version + 1)).status, 409);
-  assert.equal((await post(1, 'prompt', { ...save, deck: 'off' })).status, 409);
+  assert.equal((await post(1, 'prompt', { ...save, deck: 'off' })).status, 403);
   assert.equal((await move(1, { index: 1 })).status, 409);
   assert.equal((await post(1, 'prompt', { action: 'skip' }, result.room.version)).status, 200);
   assert.equal((await move(1, { index: 1 }, result.room.version)).status, 200);
   const off = await post(0, 'prompt', { ...save, deck: 'off' }, result.room.version);
   assert.equal(off.status, 200);
-  assert.equal((await view(1)).prompts.deck, 'off');
-  assert.deepEqual((await view(1)).prompts.custom, save.custom);
+  assert.equal((await view(0)).prompts.deck, 'off');
+  assert.deepEqual((await view(1)).prompts, { question: null });
 });
 
 test('independent wheel edits merge and the same label cannot silently be overwritten', async t => {
@@ -375,4 +381,304 @@ test('Wildwood Cards keeps hands and draw order private on both devices and afte
   assert.deepEqual(restored.room.state.top, result.room.state.top);
   assert.equal(restored.room.state.otherCount, result.room.state.hand.length);
   assert.ok(restored.room.state.hand.every(c => !result.room.state.hand.some(other => c.id === other.id)));
+});
+
+const minute = 60_000;
+const twoHours = 120 * minute;
+
+test('joining, polling, reconnecting, a same-game switch and rejected moves never keep an idle room alive', async t => {
+  const { request, database, advance } = service(t);
+  const { token, id, room } = await request('', { game: 'tic-tac-toe' });
+  const path = '/' + id;
+  const read = () => request(path, undefined, { token });
+  assert.equal(room.remainingMs, twoHours);
+  const deadline = () => database.prepare('SELECT expires_at FROM rooms WHERE id = ?').get(id)?.expires_at;
+  const original = deadline();
+  advance(90 * minute);
+  const guest = await request(path + '/join', { rejoinKey: '7'.repeat(64) });
+  assert.equal(guest.room.remainingMs, 30 * minute);
+  const version = guest.room.version;
+  for (let i = 0; i < 29; i++) {
+    advance(minute);
+    assert.equal((await read()).room.remainingMs, (29 - i) * minute);
+    await request(path + '/join', { rejoinKey: '7'.repeat(64) });
+    assert.equal(deadline(), original);
+  }
+  const post = (action, body) => request(path + '/' + action, { version, token, ...body });
+  assert.equal((await post('switch', { game: 'tic-tac-toe' })).status, 200);
+  assert.equal((await post('prompt', { action: 'save', deck: 'off', frequency: 'turn' })).status, 200);
+  assert.equal((await post('move', { move: { index: -1 } })).status, 409);
+  assert.equal((await post('keep-open', { token: guest.token })).status, 403);
+  assert.equal(deadline(), original);
+  advance(minute);
+  assert.equal((await post('keep-open')).status, 410);
+  assert.equal(deadline(), undefined);
+  assert.equal((await read()).status, 404);
+});
+
+test('real actions extend the idle window and host extensions stop at four hours', async t => {
+  const { post, move, view, version, advance, request, path, seats } = await pair(t, 'tic-tac-toe');
+  advance(60 * minute);
+  await view(1);
+  const first = await move(0, { index: 0 });
+  assert.equal(first.room.remainingMs, twoHours);
+  assert.equal(first.room.atLifetimeLimit, false);
+  advance(59 * minute);
+  const show = await post(0, 'prompt', { action: 'share', question: 'One small thing?' }, first.room.version);
+  assert.equal(show.room.remainingMs, twoHours);
+  advance(111 * minute);
+  const extending = await post(0, 'keep-open', {}, show.room.version);
+  assert.equal(extending.room.atLifetimeLimit, true);
+  assert.equal(extending.room.remainingMs, 10 * minute);
+  assert.equal(extending.room.round, first.room.round);
+  assert.equal(extending.room.boardVersion, first.room.boardVersion);
+  assert.deepEqual(extending.room.state.board, first.room.state.board);
+  assert.equal(extending.room.prompts.question, 'One small thing?');
+  advance(10 * minute - 1);
+  assert.equal((await post(0, 'keep-open', {}, version)).room.remainingMs, 1);
+  assert.equal((await move(1, { index: 1 }, extending.room.version)).room.remainingMs, 1);
+  advance(1);
+  assert.equal((await request(path + '/join', { token: seats[0] })).status, 410);
+});
+
+test('room closure removes active and parked games, prompts and both seats even when the guest is offline', async t => {
+  const { post, request, database, move, advance, path, seats } = await pair(t, 'build-a-world');
+  const keys = ['d'.repeat(64), 'e'.repeat(64)];
+  for (const [i, token] of seats.entries()) await request(path + '/join', { token, rejoinKey: keys[i] });
+  const placed = await move(0, { action: 'add', key: 'fox', x: 450, y: 400 });
+  const draw = await post(0, 'switch', { game: 'draw-guess' }, placed.room.version);
+  assert.ok(draw.room);
+  await post(0, 'prompt', { action: 'share', question: 'Test marker?' }, draw.room.version);
+  const raw = () => database.prepare('SELECT payload FROM rooms WHERE id = ?').get(path.slice(1))?.payload;
+  assert.match(raw(), /Test marker/);
+  assert.ok(JSON.parse(raw()).scenes['build-a-world'].pieces.length);
+  assert.equal((await request(path + '/end', { rejoinKey: keys[0] })).status, 403);
+  assert.equal((await post(1, 'end', { player: 0 })).status, 403);
+  assert.equal((await request(path + '/end', {})).status, 403);
+  advance(minute);
+  const ended = await post(0, 'end');
+  assert.equal(ended.ended, true);
+  assert.equal(raw(), undefined);
+  for (const [i, token] of seats.entries()) {
+    assert.equal((await request(path, undefined, { token })).status, 404);
+    assert.equal((await request(path + '/join', { rejoinKey: keys[i] })).status, 404);
+    assert.equal((await post(i, 'move', { move: { index: 0 } })).status, 404);
+  }
+  assert.equal((await request(path + '/join', {})).status, 404);
+  const next = await request('', {});
+  assert.notEqual(next.id, path.slice(1));
+  assert.equal(next.room.players, 1);
+  assert.equal(next.room.state, null);
+  assert.deepEqual(next.room.prompts, { deck: 'off', frequency: 'three-turns', question: null });
+});
+
+test('a move paused before its conditional write cannot revive a room ended by the host', async t => {
+  const { DB, database, post, move } = await pair(t, 'block-builder');
+  const prepare = DB.prepare;
+  const paused = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  DB.prepare = sql => {
+    const statement = prepare(sql);
+    if (!sql.startsWith('UPDATE rooms')) return statement;
+    return { bind: (...args) => ({ async run() {
+      paused.resolve();
+      await resume.promise;
+      return statement.bind(...args).run();
+    } }) };
+  };
+  const pending = move(1, { index: 1, color: 'mint' });
+  await paused.promise;
+  assert.equal((await post(0, 'end')).ended, true);
+  resume.resolve();
+  assert.equal((await pending).status, 404);
+  assert.equal(database.prepare('SELECT COUNT(*) AS n FROM rooms').get().n, 0);
+});
+
+test('the host shares one custom question, guests can only pass, and the room keeps no past questions', async t => {
+  const { database, post, view, request, path, seats, version } = await pair(t, null);
+  const raw = () => database.prepare('SELECT payload FROM rooms').get().payload;
+  const question = 'Public sample?';
+  const share = { action: 'share', question };
+  const legacy = { action: 'save', deck: 'custom', frequency: 'turn', custom: ['Other sample?'] };
+  for (const data of [legacy, { ...share, custom: legacy.custom }, { ...share, question: ['x'] },
+    { ...share, question: 'two\nlines' }, { ...share, question: 'x'.repeat(161) }, { ...share, question: '  ' }]) {
+    assert.equal((await post(0, 'prompt', data)).status, 400);
+  }
+  for (const data of [share, { action: 'draw' }, { action: 'save', deck: 'check-in', frequency: 'turn' }]) {
+    assert.equal((await post(1, 'prompt', data)).status, 403);
+  }
+  const result = await post(0, 'prompt', share);
+  assert.equal(result.status, 200);
+  assert.deepEqual((await view(1)).prompts, { question });
+  assert.deepEqual(JSON.parse(raw()).prompts, { deck: 'custom', question });
+  assert.equal((await post(0, 'prompt', { action: 'draw' }, result.room.version)).status, 400);
+  const changed = await post(0, 'switch', { game: 'tic-tac-toe' }, result.room.version);
+  const joined = await request(path + '/join', { token: seats[1] });
+  assert.deepEqual(joined.room.prompts, { question });
+  assert.equal((await post(1, 'prompt', { action: 'skip' }, version)).status, 409);
+  const replaced = await post(0, 'prompt', { action: 'share', question: 'Another sample?' }, changed.room.version);
+  assert.ok(!raw().includes(question));
+  const skipped = await post(1, 'prompt', { action: 'skip' }, replaced.room.version);
+  assert.deepEqual(skipped.room.prompts, { question: null });
+  assert.doesNotMatch(raw(), /sample\?/);
+  assert.equal((await post(0, 'prompt', share, replaced.room.version)).status, 409);
+  const off = await post(0, 'prompt', { action: 'save', deck: 'off', frequency: 'turn' }, skipped.room.version);
+  assert.equal(off.status, 200);
+  assert.equal(JSON.parse(raw()).prompts, null);
+  assert.deepEqual((await view(1)).prompts, { question: null });
+});
+
+test('older rooms lose private lists even when off and gain a fixed cap without an idle extension', async t => {
+  for (const deck of ['off', 'custom', 'check-in']) {
+    const { database, path, advance, view, post, request } = await pair(t, 'word-guess');
+    const record = () => database.prepare('SELECT payload, expires_at FROM rooms WHERE id = ?').get(path.slice(1));
+    const old = JSON.parse(record().payload);
+    const original = record().expires_at;
+    delete old.hardExpiresAt;
+    const question = deck === 'custom' ? 'Already shared?' : null;
+    old.prompts = { deck, frequency: 'turn', turns: 0, custom: ['Legacy private marker', question], question };
+    database.prepare('UPDATE rooms SET payload = ? WHERE id = ?').run(JSON.stringify(old), path.slice(1));
+    advance(minute);
+    const guest = await view(1);
+    assert.deepEqual(guest.prompts, { question });
+    const previous = (await request(path, undefined, { token: old.seats[1].token, legacy: true })).room;
+    assert.deepEqual(previous.prompts.custom, []);
+    assert.equal(previous.prompts.question, question);
+    assert.doesNotMatch(JSON.stringify(previous), /Legacy private marker/);
+    assert.equal(record().expires_at, original);
+    assert.doesNotMatch(record().payload, /Legacy private marker/);
+    assert.equal(JSON.parse(record().payload).hardExpiresAt, original + twoHours);
+    advance(90 * minute);
+    await post(0, 'keep-open');
+    assert.equal(JSON.parse(record().payload).hardExpiresAt, original + twoHours);
+    assert.ok(!JSON.stringify(await view(0)).includes('Legacy private marker'));
+  }
+});
+
+test('internal cleanup drains multiple batches with no fetch requests and leaves live data untouched', async t => {
+  const { DB, database } = service(t);
+  const expired = Date.now() - 5;
+  const live = Date.now() + twoHours;
+  const insertRoom = database.prepare('INSERT INTO rooms VALUES (?,0,?,?)');
+  const insertLimit = database.prepare('INSERT INTO room_creation_limits VALUES (?,?,1)');
+  for (let n = 0; n < 235; n++) {
+    insertRoom.run('expired' + n, expired, '{}');
+    insertLimit.run('expired' + n, expired);
+  }
+  insertRoom.run('live', live, '{}');
+  insertLimit.run('live', live);
+  let attempts = 0;
+  const batch = DB.batch;
+  DB.batch = statements => {
+    if (++attempts === 1) throw new Error('Synthetic sensitive database value');
+    return batch(statements);
+  };
+  await assert.rejects(scheduledCleanup(null, { DB }), { message: 'Room cleanup failed.' });
+  await scheduledCleanup(null, { DB });
+  assert.equal(attempts, 4);
+  assert.deepEqual(database.prepare('SELECT id FROM rooms').all().map(row => row.id), ['live']);
+  assert.deepEqual(database.prepare('SELECT bucket FROM room_creation_limits').all().map(row => row.bucket), ['live']);
+});
+
+test('request paths, headers, generic errors and logs keep session details private even on database failure', async t => {
+  const { DB, database, worker, request, advance } = service(t);
+  const messages = [];
+  for (const method of ['error', 'warn', 'log']) t.mock.method(console, method, (...args) => messages.push(args));
+  const ip = '192.0.2.33';
+  const marker = 'SYNTHETIC-TEXT-273';
+  const { id, token } = await request('', {}, { address: ip });
+  const handle = worker();
+  const post = (action, body, origin = 'https://test.invalid') => handle(new Request('https://test.invalid/api/rooms/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Room-Id': id, Origin: origin },
+    body: JSON.stringify({ version: 0, token, ...body }),
+  }), { DB });
+  const limits = database.prepare('SELECT * FROM room_creation_limits').all();
+  assert.equal(limits.length, 1);
+  assert.ok(!JSON.stringify(limits).includes(ip));
+  assert.equal(limits[0].expires_at, 1800000000000 + minute);
+  const payload = { action: 'share', question: marker };
+  const result = await post('prompt', payload);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('Cache-Control'), 'no-store');
+  assert.equal(result.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal(result.headers.get('Set-Cookie'), null);
+  assert.equal((await post('end', {}, 'https://external.invalid')).status, 403);
+  assert.equal((await post('prompt', { ...payload, version: 1, token: 'wrong' })).status, 403);
+  const prepare = DB.prepare;
+  DB.prepare = () => { throw new Error([marker, token, ip, id].join(' ')); };
+  advance(minute);
+  const failed = await post('prompt', payload);
+  assert.equal(failed.status, 500);
+  const reason = await failed.text();
+  DB.prepare = prepare;
+  advance(twoHours);
+  assert.equal((await post('end', {})).status, 410);
+  assert.ok(messages.length > 0);
+  for (const value of [marker, token, ip, id]) assert.ok(!JSON.stringify([messages, reason]).includes(value));
+  assert.deepEqual(messages, [['Room request failed.'], ['Room cleanup failed. Will retry on a later request.']]);
+  assert.equal((await post('purge', {})).status, 404);
+});
+
+test('opening an invite without joining cannot read the board or reserve a seat', async t => {
+  const { request, advance, database } = service(t);
+  const { id } = await request('', { game: 'block-builder' });
+  const path = '/' + id + '/join';
+  advance(minute);
+  const resume = await request(path, { resumeOnly: true, rejoinKey: '1'.repeat(64) });
+  assert.equal(resume.needsJoin, true);
+  assert.equal(resume.token, undefined);
+  assert.equal(resume.room, undefined);
+  const row = database.prepare('SELECT payload,revision FROM rooms').get();
+  assert.equal(JSON.parse(row.payload).seats[1], null);
+  assert.equal(row.revision, 0);
+  const guest = await request(path, { rejoinKey: '2'.repeat(64) });
+  assert.equal(guest.room.player, 1);
+  assert.equal(guest.room.remainingMs, twoHours - minute);
+});
+
+test('idle checks resume cleanup promptly after a failed batch', async t => {
+  const { DB, database, advance, view } = await pair(t, null);
+  t.mock.method(console, 'error', () => {});
+  database.prepare('INSERT INTO rooms VALUES (?,0,0,?)').run('expired', '{}');
+  const batch = DB.batch;
+  DB.batch = () => { throw new Error('test'); };
+  advance(minute);
+  assert.ok(await view());
+  DB.batch = batch;
+  advance(1000);
+  assert.ok(await view());
+  assert.equal(database.prepare('SELECT COUNT(*) AS n FROM rooms').get().n, 1);
+});
+
+test('a late heartbeat from a previous deployment cannot supersede the absolute deadline', async t => {
+  const { database, path, view, advance, request, seats } = await pair(t, 'tile-match');
+  const id = path.slice(1);
+  const record = () => database.prepare('SELECT * FROM rooms WHERE id = ?').get(id);
+  const cap = JSON.parse(record().payload).hardExpiresAt;
+  const latePing = () => database.prepare('UPDATE rooms SET expires_at = ?, revision = revision + 1 WHERE id = ?')
+    .run(cap + twoHours, id);
+  latePing();
+  advance(twoHours * 2 - minute);
+  const host = await view();
+  assert.equal(host.remainingMs, minute);
+  assert.equal(host.atLifetimeLimit, true);
+  assert.equal(record().expires_at, cap);
+  latePing();
+  advance(minute);
+  assert.equal((await request(path, undefined, { token: seats[0] })).status, 410);
+  assert.equal(record(), undefined);
+});
+
+test('automatically hiding mismatched tiles never counts as player activity', async t => {
+  const { database, path, view, move, advance } = await pair(t, 'tile-match');
+  const record = () => database.prepare('SELECT * FROM rooms WHERE id = ?').get(path.slice(1));
+  const { tiles } = JSON.parse(record().payload).state;
+  const other = tiles.findIndex(tile => tile !== tiles[0]);
+  const first = await move(0, { index: 0 });
+  const turn = await move(0, { index: other }, first.room.version);
+  assert.ok(turn.room.state.mismatch);
+  const expires = record().expires_at;
+  advance(2000);
+  assert.equal((await view()).state.mismatch, false);
+  assert.equal(record().expires_at, expires);
 });
