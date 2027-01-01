@@ -7,7 +7,7 @@ import { buildSync } from 'esbuild';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { createHandler } from '../rooms.mjs';
 import { localDatabase } from '../local-db.mjs';
-import { GAME_IDS } from '../rules.mjs';
+import { GAME_IDS, isFreePlay } from '../rules.mjs';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const origin = 'https://test.invalid';
@@ -598,6 +598,10 @@ test('each game can fill one player’s window without replacing the board, chan
     assert.equal(b.find('#game-bar #game-title').textContent, a.find('#game-title').textContent);
     assert.equal(b.find('#game-bar #new-round'), b.find('#new-round'));
     assert.equal(a.find('#board-size').getAttribute('aria-expanded'), 'false');
+    for (const [seat, tab] of [a, b].entries()) {
+      const expected = isFreePlay(game) ? 'together' : snapshot.state.turn === seat ? 'active' : 'waiting';
+      assert.equal(tab.find('#game-status').dataset.tone, expected, game);
+    }
     assert.equal(b.find('#game-board').firstElementChild, root);
     assert.equal(b.find('#invite-link').value, invite);
     assert.deepEqual(saved(), snapshot);
@@ -606,6 +610,27 @@ test('each game can fill one player’s window without replacing the board, chan
   assert.equal(b.find('.room-heading #game-title'), b.find('#game-title'));
   assert.equal(b.find('.room-actions #new-round'), b.find('#new-round'));
   assert.equal(b.doc.activeElement, size);
+});
+
+test('the enlarged turn cue follows the local seat and clears during pauses and at the end of a round', async t => {
+  const { a, b, advance } = await session(t, 'tic-tac-toe');
+  const status = tab => [tab.find('#game-status').dataset.tone, tab.find('#status-title').textContent];
+  for (const tab of [a, b]) tab.find('#board-size').click();
+  assert.deepEqual(status(a), ['active', 'Your turn']);
+  assert.deepEqual(status(b), ['waiting', 'Their turn']);
+  advance(31_000);
+  await a.refresh();
+  assert.equal(status(a)[0], 'pause');
+  await b.refresh();
+  await a.refresh();
+  for (const [index, current, next] of [[0, a, b], [3, b, a], [1, a, b], [4, b, a], [2, a, b]]) {
+    assert.deepEqual(status(current), ['active', 'Your turn']);
+    assert.deepEqual(status(next), ['waiting', 'Their turn']);
+    current.all('.tic-cell')[index].click();
+    await settle();
+    await next.refresh();
+  }
+  for (const tab of [a, b]) assert.equal(status(tab)[0], 'finished');
 });
 
 test('resizing preserves a guess and Escape exits only after in-game dialogs close', async t => {
@@ -922,11 +947,15 @@ test('Un lets you reverse twice, cancel or play a Wild Draw Four, and lead with 
   assert.equal(guest.find('.wood-draw').disabled, true);
   assert.match(guest.find('#last-move-status').textContent, /picked yellow sun\. You drew four cards and lost a turn/);
   assert.match(a.find('.wood-last').textContent, /Your partner drew four cards\. Play again/);
+  assert.equal(a.find('#game-status').dataset.tone, 'active');
+  assert.equal(guest.find('#game-status').dataset.tone, 'waiting');
   assert.equal(a.find('.wood-hand [data-suit="leaf"]').disabled, true);
   a.find('.wood-hand [data-suit="sun"]').click();
   await settle();
   await guest.refresh();
   assert.equal(guest.find('#status-title').textContent, 'Your turn');
+  assert.equal(a.find('#game-status').dataset.tone, 'waiting');
+  assert.equal(guest.find('#game-status').dataset.tone, 'active');
   assert.equal(guest.find('.wood-hand [data-rank="+4"]').disabled, false);
   assert.equal(saved().state.turn, 1);
 });

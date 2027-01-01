@@ -634,7 +634,7 @@ function playerTurnStatus(game, state) {
   }
   if (!bothReady()) return ["Waiting for the other player", "The game can continue when they reconnect.", "pause", "·"];
   if (state.mismatch) return ["Two different tiles", "Take a moment to remember where they are.", "pause", "·"];
-  if (game.freePlay) return ["Play together", game.hint?.(state) ?? game.controls, "active", "✦"];
+  if (game.freePlay) return ["Play together", game.hint?.(state) ?? game.controls, "together", "✦"];
   const currentPlayer = state.turn;
   const myTurn = currentPlayer === room.player;
   let detail = game.hint?.(state) ?? game.controls;

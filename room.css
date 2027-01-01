@@ -261,7 +261,7 @@ h1, h2, p { margin: 0; }
   border-bottom: 1px solid var(--line);
 }
 .game-status { flex: 1; min-width: 0; }
-.game-bar:has([data-tone="active"]) { background: #edf1e5; }
+.game-bar:has([data-tone="active"], [data-tone="together"]) { background: #edf1e5; }
 .game-bar:has([data-tone="finished"]) { background: #f8ebcd; }
 .game-bar:has([data-tone="pause"]) { background: #f6f3e8; }
 .game-bar .action-button { gap: 7px; padding: 8px 12px; }
@@ -739,6 +739,57 @@ body.board-enlarged {
   gap: 6px 14px;
 }
 .board-enlarged .game-bar { flex: none; min-height: 0; padding-block: 9px; }
+
+/* Keep the same line height on both turns so the board stays put. */
+.board-enlarged .game-status:is([data-tone="active"], [data-tone="waiting"]) h2 {
+  font-size: 1.1rem;
+  line-height: clamp(1.35rem, 2.25cqw, 1.625rem);
+  letter-spacing: -.02em;
+}
+.board-enlarged .game-status:is([data-tone="active"], [data-tone="waiting"]) p { margin-top: 2px; }
+@container (max-width: 460px) {
+  /* Leave room for a two-line hint when it’s the other player’s turn. */
+  .board-enlarged .game-status:is([data-tone="active"], [data-tone="waiting"]) { min-height: 4rem; }
+}
+.board-enlarged .game-bar:has([data-tone="active"]) {
+  background: var(--action);
+  color: var(--porcelain);
+  --muted: #e6f1e4;
+  --quiet-hover: #163b2d;
+}
+.board-enlarged .game-status[data-tone="active"] h2 {
+  color: #ffdf98;
+  font-size: clamp(1.2rem, 2cqw, 1.45rem);
+  font-weight: 820;
+}
+.board-enlarged .game-status[data-tone="active"] h2::after {
+  content: "";
+  display: inline-block;
+  width: .92em;
+  height: .92em;
+  margin-left: .22em;
+  vertical-align: -.11em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 7l4-5m0 10 10-2M8 17l6 4' fill='none' stroke='%23ffdf98' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.board-enlarged .game-status[data-tone="active"] .turn-icon { font-weight: 800; font-size: 1.35rem; }
+.board-enlarged .game-status[data-tone="active"] .latest-indicator::before { border-color: currentColor; }
+.board-enlarged .game-bar:has([data-tone="active"]) #new-round {
+  color: inherit;
+  border-color: #a4b6a1;
+}
+.board-enlarged .game-bar:has([data-tone="active"]) :focus-visible { outline-color: #ffdf98; }
+@media (prefers-reduced-motion: no-preference) {
+  .board-enlarged .game-status[data-tone="active"] .turn-icon {
+    animation: turn-arrival .45s ease-out;
+  }
+  @keyframes turn-arrival {
+    45% { transform: scale(1.14); }
+  }
+}
+@media (forced-colors: active) {
+  .board-enlarged .game-status[data-tone="active"] h2 { text-decoration: underline; }
+}
+
 .game-panel #play-privacy {
   max-width: none;
   padding: 5px 12px;
