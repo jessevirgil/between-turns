@@ -91,6 +91,7 @@ const changeGameButton = get("change-game");
 const chooseGameButton = get("choose-game");
 const choosePanel = get("choose-panel");
 const gamePanel = get("game-panel");
+const boardSize = get("board-size");
 const roomLayout = get("room-layout");
 const gamePicker = get("game-picker");
 const pickerForm = get("game-picker-form");
@@ -128,10 +129,41 @@ let polling = false;
 let copyTimer;
 let pickerOpener;
 let joining = false;
+let roomScroll = 0;
 
 function setText(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
+
+// Resize only this tab. Keep the live board mounted so turns, drafts and
+// keyboard selections survive the change, even during a pending move.
+function setEnlarged(enlarged) {
+  if (enlarged === document.body.classList.contains("board-enlarged")) return;
+  if (enlarged) roomScroll = document.documentElement.scrollTop;
+  document.body.classList.toggle("board-enlarged", enlarged);
+  boardSize.setAttribute("aria-expanded", String(enlarged));
+  setText(get("board-size-label"), enlarged ? "Restore" : "Enlarge");
+  boardSize.title = enlarged ? "Restore the room view (Esc)" : "Enlarge the game in this window";
+  if (enlarged) {
+    get("game-bar").prepend(get("game-title"));
+    boardSize.before(resetButton);
+    gamePanel.append(get("play-privacy"));
+    boardSize.setAttribute("aria-keyshortcuts", "Escape");
+  } else {
+    get("game-kind").after(get("game-title"));
+    get("open-prompts").after(resetButton);
+    get("game-rules").after(get("play-privacy"));
+    boardSize.removeAttribute("aria-keyshortcuts");
+  }
+  board.scrollTop = 0;
+  document.documentElement.scrollTop = enlarged ? 0 : roomScroll;
+}
+
+boardSize.addEventListener("click", () => {
+  if (!room?.game || stopped) return;
+  setEnlarged(!document.body.classList.contains("board-enlarged"));
+  boardSize.focus();
+});
 
 function showGameGuide(gameId) {
   const guide = gameGuides[gameId];
@@ -366,6 +398,7 @@ const titlePrefix = document.documentElement.hasAttribute("data-test-site") ? "T
 
 function clearRoom() {
   stopped = true;
+  setEnlarged(false);
   clock.clear();
   clearTimeout(pollTimer);
   clearTimeout(copyTimer);
@@ -482,6 +515,7 @@ function receiveRoom(incoming, requestedFrom = room) {
   const focusNeedsRestoring = (changedGame || newRound) &&
     (board.contains(document.activeElement) || choosePanel.contains(document.activeElement));
   if (changedGame) {
+    setEnlarged(false);
     const game = games[room.game];
     document.title = titlePrefix + (game?.title ?? "Game room") + " · Between Turns";
     setText(get("game-title"), game?.title ?? "Your game room");
@@ -503,6 +537,7 @@ function receiveRoom(incoming, requestedFrom = room) {
   if (changedGame || newRound) {
     refreshBoard?.dispose?.();
     board.replaceChildren();
+    board.scrollTop = 0;
     board.dataset.game = room.game ?? "";
     refreshBoard = games[room.game]?.setup({ board, move: submitMove });
   }
@@ -592,7 +627,11 @@ function playerTurnStatus(game, state) {
     const title = state.winner === room.player ? "You won this round!" : "The other player won this round";
     return [title, "Start a new round whenever you’re ready.", "finished", game.glyphs?.[state.winner] ?? "✦", state.winner];
   }
-  if (room.players < 2) return ["Waiting for the other player", "Send the invite link to start playing.", "pause", "·"];
+  if (room.players < 2) {
+    const hint = document.body.classList.contains("board-enlarged")
+      ? "Choose Restore to copy the invite link." : "Send the invite link to start playing.";
+    return ["Waiting for the other player", hint, "pause", "·"];
+  }
   if (!bothReady()) return ["Waiting for the other player", "The game can continue when they reconnect.", "pause", "·"];
   if (state.mismatch) return ["Two different tiles", "Take a moment to remember where they are.", "pause", "·"];
   if (game.freePlay) return ["Play together", game.hint?.(state) ?? game.controls, "active", "✦"];
@@ -975,10 +1014,17 @@ copyButton.addEventListener("click", async () => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (document.querySelector("dialog[open]")) return;
+  if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey
+    || document.querySelector("dialog[open]")) return;
+  // Let in-game choices (a Wild color, a drawing or a selected picture) handle Escape first.
+  if (event.key === "Escape" && document.body.classList.contains("board-enlarged")) {
+    event.preventDefault();
+    setEnlarged(false);
+    boardSize.focus();
+    return;
+  }
   const typing = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]");
-  if (typing || event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.defaultPrevented) return;
-  if (room?.game !== "word-guess" || !/^[a-z]$/i.test(event.key)) return;
+  if (typing || room?.game !== "word-guess" || !/^[a-z]$/i.test(event.key)) return;
   const key = Array.from(board.querySelectorAll(".word-key")).find((button) => button.textContent === event.key.toUpperCase());
   if (key?.getAttribute("aria-disabled") === "false") {
     key.click();

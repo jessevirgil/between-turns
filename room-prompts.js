@@ -436,6 +436,7 @@ export function setupPrompts(send) {
 
   function focusSettingsControl() {
     if (disposed) return;
+    if (document.body.classList.contains('board-enlarged')) return get('game-status').focus({ preventScroll: true });
     if (!host) return get('game-title').focus({ preventScroll: true });
     const preferred = inLobby ? lobbyOpener : opener;
     const target = launchControl && !launchControl.closest('[hidden]') && !launchControl.disabled

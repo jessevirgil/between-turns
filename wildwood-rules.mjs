@@ -1,10 +1,12 @@
 const suits = ['sun', 'leaf', 'wave', 'bloom'];
 // Keep stored suit and action keys compatible with rounds already in progress.
-const ranks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 'hop', '+2'];
+const ranks = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 'hop', 'reverse', '+2'];
 const cards = [
   ...suits.flatMap(suit => [...ranks, ...ranks].map(rank => ({ suit, rank }))),
-  ...Array.from({ length: 4 }, () => ({ suit: null, rank: 'rainbow' })),
+  ...['rainbow', '+4'].flatMap(rank => Array.from({ length: 4 }, () => ({ suit: null, rank }))),
 ].map((card, id) => ({ ...card, id }));
+// "grow" is a +1 left in older deals. It never costs a turn.
+const drawCounts = { grow: 1, '+2': 2, '+4': 4 };
 
 function shuffle(deck) {
   for (let i = deck.length - 1; i > 0; i--) {
@@ -15,7 +17,7 @@ function shuffle(deck) {
 }
 
 function matches(card, state) {
-  return card.rank === 'rainbow' || card.suit === state.suit || card.rank === state.pile.at(-1).rank;
+  return card.suit === null || card.suit === state.suit || card.rank === state.pile.at(-1).rank;
 }
 
 function takeCard(state, player) {
@@ -61,7 +63,7 @@ export const un = {
     const index = hand.findIndex(c => c.id === card);
     if (index === -1 || !matches(hand[index], state)) return false;
     const chosen = hand[index];
-    const wild = chosen.rank === 'rainbow';
+    const wild = chosen.suit === null;
     if (wild ? !suits.includes(suit) : suit !== undefined) return false;
     state.passes = 0;
     hand.splice(index, 1);
@@ -72,14 +74,15 @@ export const un = {
       state.result = 'won';
       state.winner = player;
     } else {
-      // In this two-player game only Skip takes away a turn. Older rooms
-      // can still finish their original deal with a +1 ("grow") card.
-      const penalty = chosen.rank === '+2' ? 2 : chosen.rank === 'grow' ? 1 : 0;
+      const penalty = drawCounts[chosen.rank] ?? 0;
       if (penalty) {
         state.lastMove.drawCount = 0;
         while (state.lastMove.drawCount < penalty && takeCard(state, other)) state.lastMove.drawCount++;
       }
-      if (chosen.rank !== 'hop') state.turn = other;
+      // With two players, reversing play immediately returns it to the sender.
+      // Resolve forced draws in this same move so the other player can't respond.
+      const playAgain = chosen.rank === 'hop' || chosen.rank === 'reverse' || penalty >= 2;
+      state.turn = playAgain ? player : other;
     }
     return true;
   },

@@ -274,3 +274,12 @@
   .mystery-grid { grid-template-columns: minmax(0, 1fr); }
   .category-input-row .action-button { flex: 1; }
 }
+
+.board-enlarged .extra-word-board { width: min(100%, 930px); }
+.board-enlarged .extra-word-heading { font-size: clamp(1.3rem, 3cqw, 1.9rem); }
+.board-enlarged .mystery-card { min-height: clamp(60px, 12cqh, 106px); }
+.board-enlarged .mystery-name { font-size: clamp(1rem, 1.9cqw, 1.25rem); }
+.board-enlarged .mystery-details { font-size: clamp(.8rem, 1.65cqw, 1rem); }
+@media (max-width: 580px) {
+  .board-enlarged .mystery-card { min-height: 58px; }
+}

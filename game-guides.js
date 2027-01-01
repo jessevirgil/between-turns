@@ -27,8 +27,9 @@ export const gameGuides = {
     goal: "You each start with seven cards. Be the first to play them all.",
     steps: [
       "Tap a card that matches the color, number or action in the middle. Each color has its own picture.",
-      "Skip lets you play again. Draw Two (+2) gives your partner two cards, then they take their turn.",
-      "A Wild fits any time. Pick the next color.",
+      "Skip and Reverse both let you play again because there are just two players.",
+      "Play either Wild on any color. You pick the next color.",
+      "With Draw Two (+2) or Wild Draw Four (+4), your partner draws that many cards and loses a turn. You go again.",
       "No match? Draw one. If it fits, you can play it now or tap “Pass.” Otherwise your turn ends.",
       "Down to one card? Say “Un!” It means “one” in French. You can also let the game say it for you.",
     ],

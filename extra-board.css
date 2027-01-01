@@ -238,3 +238,15 @@
     font-size: clamp(1.75rem, 8.95vw, 2.35rem);
   }
 }
+
+.board-enlarged .picture-puzzle {
+  width: min(100%, max(340px, 100cqh + 136px));
+}
+@media (min-width: 611px) {
+  .board-enlarged .fleet-boards { width: min(100%, max(580px, 200cqh - 75px)); }
+  .board-enlarged .fleet-coordinate { font-size: clamp(.8rem, 2cqmin, 1.25rem); }
+  .board-enlarged .fleet-symbol { font-size: clamp(1rem, 3.8cqmin, 2rem); }
+}
+@media (max-width: 610px) {
+  .board-enlarged .fleet-boards { width: min(100%, max(300px, 50cqh - 55px)); }
+}

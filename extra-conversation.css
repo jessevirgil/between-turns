@@ -216,3 +216,11 @@
   .cv-link-card { flex-basis: 76px; }
   .cv-trail { min-height: 76px; }
 }
+
+.board-enlarged .cv-board { width: min(100%, 960px); gap: clamp(14px, 3cqh, 26px); }
+.board-enlarged .cv-heading { font-size: clamp(1.3rem, 3cqw, 2rem); }
+.board-enlarged .cv-preference { min-height: clamp(90px, 30cqh, 240px); font-size: clamp(1.2rem, 3cqw, 2rem); }
+.board-enlarged .cv-feeling { min-height: clamp(80px, 20cqh, 180px); font-size: clamp(.85rem, 2.5cqw, 1.5rem); }
+.board-enlarged .cv-fish-card { flex-basis: clamp(62px, 10cqw, 105px); min-height: clamp(85px, 19cqh, 144px); }
+.board-enlarged .cv-link-card { flex-basis: clamp(78px, 14cqw, 140px); min-height: clamp(80px, 16cqh, 124px); }
+.board-enlarged .cv-link-name { font-size: clamp(.78rem, 1.7cqw, 1rem); }

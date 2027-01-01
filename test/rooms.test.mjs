@@ -371,7 +371,7 @@ test('Un keeps hands and draw order private on both devices and after reconnect'
   assert.equal((await move(1, { action: 'draw' })).status, 409);
   assert.equal((await move(0, { action: 'play', card: guest.state.hand[0].id })).status, 409);
   const [card] = host.state.playable;
-  const wild = host.state.hand.find(c => c.id === card)?.rank === 'rainbow';
+  const wild = host.state.hand.find(c => c.id === card)?.suit === null;
   const result = await move(0, card == null ? { action: 'draw' } : { action: 'play', card, suit: wild ? 'wave' : undefined });
   assert.equal(result.status, 200);
   const rejoinKey = '1'.repeat(64);
@@ -381,6 +381,36 @@ test('Un keeps hands and draw order private on both devices and after reconnect'
   assert.deepEqual(restored.room.state.top, result.room.state.top);
   assert.equal(restored.room.state.otherCount, result.room.state.hand.length);
   assert.ok(restored.room.state.hand.every(c => !result.room.state.hand.some(other => c.id === other.id)));
+});
+
+test('Un resolves a draw and skip once, even if the previous request is retried, and counts only played turns for prompts', async t => {
+  const { database, path, view, post, move } = await pair(t, 'wildwood-cards');
+  const id = path.slice(1);
+  const room = JSON.parse(database.prepare('SELECT payload FROM rooms WHERE id = ?').get(id).payload);
+  const deck = [...room.state.stock, ...room.state.pile, ...room.state.hands.flat()];
+  const deal = (suit, rank) => deck.splice(deck.findIndex(c => c.suit === suit && c.rank === rank), 1)[0];
+  const hand = [deal('sun', 'reverse'), deal('sun', '+2'), deal(null, '+4'), deal('leaf', 5)];
+  const other = [deal(null, '+4'), deal('sun', '+2')];
+  Object.assign(room.state, { suit: 'sun', pile: [deal('sun', 7)], hands: [hand, other], stock: deck });
+  database.prepare('UPDATE rooms SET payload = ? WHERE id = ?').run(JSON.stringify(room), id);
+  let { room: current } = await post(0, 'prompt', { action: 'save', deck: 'check-in', frequency: 'three-turns' });
+  for (const [i, count] of [2, 4, 8].entries()) {
+    const card = hand[i];
+    const play = { action: 'play', card: card.id, suit: card.suit === null ? 'leaf' : undefined };
+    const next = await move(0, play, current.version);
+    assert.equal(next.status, 200);
+    assert.equal(next.room.state.turn, 0);
+    assert.equal(next.room.state.otherCount, count);
+    assert.equal(Boolean(next.room.prompts.question), i === 2);
+    assert.equal((await move(0, play, current.version)).status, 409);
+    assert.equal((await move(1, { action: 'play', card: other[0].id, suit: 'sun' }, next.room.version)).status, 409);
+    assert.equal((await view(1)).state.hand.length, count);
+    assert.deepEqual((await view()).state, next.room.state);
+    current = next.room;
+  }
+  const last = { action: 'play', card: hand[3].id };
+  assert.equal((await move(0, last, current.version - 1)).status, 409);
+  assert.equal((await move(0, last, current.version)).room.state.winner, 0);
 });
 
 const minute = 60_000;

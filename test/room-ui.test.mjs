@@ -7,6 +7,7 @@ import { buildSync } from 'esbuild';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { createHandler } from '../rooms.mjs';
 import { localDatabase } from '../local-db.mjs';
+import { GAME_IDS } from '../rules.mjs';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 const origin = 'https://test.invalid';
@@ -372,6 +373,7 @@ test('a built-in prompt can still appear automatically and be dismissed by the g
   a.find('#save-prompts').click();
   await settle();
   assert.equal(a.find('#prompt-card').hidden, true);
+  b.find('#board-size').click();
   a.all('.tic-cell')[2].click();
   await settle();
   await b.refresh();
@@ -385,6 +387,8 @@ test('a built-in prompt can still appear automatically and be dismissed by the g
   assert.equal(a.find('#prompt-card').hidden, true);
   assert.equal(saved().prompts.question, null);
   assert.equal(saved().prompts.deck, 'check-in');
+  assert.equal(b.doc.activeElement, b.find('#game-status'));
+  assert.equal(b.find('#board-size-label').textContent, 'Restore');
 });
 
 test('two open wheel editors preserve independent edits and flag conflicting drafts', async t => {
@@ -555,7 +559,7 @@ test('keyboard focus follows the voting controls when a partner reveals the answ
 });
 
 async function switchActivity(tab, game) {
-  tab.find('#change-game').click();
+  tab.find(tab.find('#game-panel').hidden ? '#choose-game' : '#change-game').click();
   tab.find('#game-options input[value="' + game + '"]').click();
   tab.find('#switch-game').click();
   await settle();
@@ -572,6 +576,81 @@ function pointEvent(tab, node, type, clientX, clientY) {
   Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: 'touch' } });
   node.dispatchEvent(event);
 }
+
+test('each game can fill one player’s window without replacing the board, changing the room or resizing the other view', async t => {
+  const { a, b, saved } = await session(t, null);
+  assert.equal(a.find('#game-panel').hidden, true);
+  const size = b.find('#board-size');
+  assert.equal(size.getAttribute('aria-controls'), 'game-board');
+  const invite = b.find('#invite-link').value;
+  for (const game of GAME_IDS) {
+    await switchActivity(a, game);
+    await b.refresh();
+    const root = b.find('#game-board').firstElementChild;
+    const snapshot = saved();
+    assert.ok(root, game);
+    assert.equal(b.find('#game-board').dataset.game, game);
+    assert.equal(size.getAttribute('aria-expanded'), 'false');
+    assert.equal(b.find('#board-size-label').textContent, 'Enlarge');
+    size.click();
+    assert.equal(size.getAttribute('aria-expanded'), 'true');
+    assert.equal(b.find('#board-size-label').textContent, 'Restore');
+    assert.equal(b.find('#game-bar #game-title').textContent, a.find('#game-title').textContent);
+    assert.equal(b.find('#game-bar #new-round'), b.find('#new-round'));
+    assert.equal(a.find('#board-size').getAttribute('aria-expanded'), 'false');
+    assert.equal(b.find('#game-board').firstElementChild, root);
+    assert.equal(b.find('#invite-link').value, invite);
+    assert.deepEqual(saved(), snapshot);
+  }
+  size.click();
+  assert.equal(b.find('.room-heading #game-title'), b.find('#game-title'));
+  assert.equal(b.find('.room-actions #new-round'), b.find('#new-round'));
+  assert.equal(b.doc.activeElement, size);
+});
+
+test('resizing preserves a guess and Escape exits only after in-game dialogs close', async t => {
+  const { a, b } = await session(t, 'draw-guess');
+  const field = b.find('.session-guess-form input');
+  field.value = 'a lighthouse';
+  const size = b.find('#board-size');
+  size.click();
+  assert.equal(b.find('#game-panel #play-privacy').hidden, false);
+  stroke(a, 2);
+  await settle();
+  await b.refresh();
+  assert.equal(b.find('.session-guess-form input'), field);
+  assert.equal(field.value, 'a lighthouse');
+  b.find('#new-round').click();
+  assert.equal(b.find('#restart-dialog').open, true);
+  press(b, b.find('#keep-playing'), 'Escape');
+  assert.equal(size.getAttribute('aria-expanded'), 'true');
+  b.find('#keep-playing').click();
+  press(b, field, 'Escape');
+  assert.equal(size.getAttribute('aria-expanded'), 'false');
+  assert.equal(b.find('.room-heading #play-privacy').hidden, false);
+  assert.equal(field.value, 'a lighthouse');
+  assert.equal(b.doc.activeElement, size);
+});
+
+test('a new round stays enlarged and keeps the turn controls on the same invite', async t => {
+  const { a, b, saved } = await session(t, 'tic-tac-toe');
+  const invite = a.find('#invite-link').value;
+  a.find('#board-size').click();
+  a.all('.tic-cell')[0].click();
+  await settle();
+  await b.refresh();
+  assert.equal(b.all('.tic-cell')[0].dataset.mark, '0');
+  const previous = saved().round;
+  a.find('#game-bar #new-round').click();
+  a.find('#confirm-restart').click();
+  await settle();
+  await b.refresh();
+  assert.notEqual(saved().round, previous);
+  assert.equal(a.find('#board-size').getAttribute('aria-expanded'), 'true');
+  assert.equal(b.find('#board-size').getAttribute('aria-expanded'), 'false');
+  assert.equal(a.find('#invite-link').value, invite);
+  assert.equal(b.find('#status-title').textContent, 'Your turn');
+});
 
 test('both lists offer all activities in order, with filters and a working guide on each switch', async t => {
   const landing = home(t);
@@ -746,7 +825,7 @@ test('Un lets players cancel or choose a Wild, play special cards, call Un and f
     state.pile = [deal('wave', 2)];
     state.hands = [
       [deal(null, 'rainbow'), deal('leaf', 5)],
-      [deal('leaf', 'hop'), deal('leaf', '+2'), deal('wave', 5)],
+      [deal('leaf', 'hop'), deal('leaf', '+2'), deal('leaf', 5)],
     ];
     const extra = [deal('wave', 3), deal('wave', 4)];
     state.stock = [...deck, ...extra];
@@ -780,17 +859,76 @@ test('Un lets players cancel or choose a Wild, play special cards, call Un and f
   assert.equal(host.all('.wood-hand button').length, 3);
   assert.equal(host.find('.wood-hand-title .wood-call').hidden, true);
   assert.equal(host.find('.wood-opponent .wood-call').hidden, false);
-  assert.match(host.find('.wood-last').textContent, /two extra cards/);
+  assert.match(host.find('.wood-last').textContent, /drew two cards and lost a turn/);
   assert.equal(host.find('.wood-top').dataset.latest, 'true');
-  host.find('.wood-hand [data-rank="5"]').click();
-  await settle();
-  await b.refresh();
+  assert.equal(host.find('#status-title').textContent, 'Their turn');
+  assert.equal(host.find('.wood-hand button:enabled'), null);
+  assert.equal(host.find('.wood-draw').disabled, true);
+  assert.equal(b.find('#status-title').textContent, 'Your turn');
+  assert.match(b.find('.wood-last').textContent, /drew two cards\. Play again/);
   b.find('.wood-hand [data-rank="5"]').click();
   await settle();
   await host.refresh();
   assert.equal(saved().state.winner, 1);
   assert.equal(b.find('#status-title').textContent, 'You won this round!');
   assert.equal(host.find('#status-title').textContent, 'The other player won this round');
+});
+
+test('Un lets you reverse twice, cancel or play a Wild Draw Four, and lead with your chosen color', async t => {
+  const site = await session(t, 'wildwood-cards', state => {
+    const deck = [...state.stock, ...state.hands.flat(), ...state.pile];
+    const deal = (suit, rank) => deck.splice(deck.findIndex(c => c.suit === suit && c.rank === rank), 1)[0];
+    state.suit = 'wave';
+    state.pile = [deal('wave', 2)];
+    state.hands = [
+      [deal('wave', 'reverse'), deal('leaf', 'reverse'), deal(null, '+4'), deal('sun', 5), deal('leaf', 3)],
+      [deal(null, '+4'), deal('sun', 8)],
+    ];
+    state.stock = deck;
+  });
+  const { a, b, saved } = site;
+  const reverse = a.find('.wood-hand [data-rank="reverse"][data-suit="wave"]');
+  assert.equal(reverse.getAttribute('aria-label'), 'Blue wave Reverse');
+  reverse.click();
+  await settle();
+  await b.refresh();
+  assert.equal(b.find('.wood-top').dataset.rank, 'reverse');
+  assert.match(b.find('.wood-last').textContent, /played Reverse and goes again/);
+  assert.equal(a.find('#status-title').textContent, 'Your turn');
+  a.find('.wood-hand [data-rank="reverse"]').click();
+  await settle();
+  const before = saved();
+  assert.equal(before.state.suit, 'leaf');
+  const wild = a.find('.wood-hand [data-rank="+4"]');
+  assert.equal(wild.getAttribute('aria-label'), 'Wild Draw Four');
+  a.find('#board-size').click();
+  wild.click();
+  await a.refresh();
+  assert.equal(a.find('.wood-colors').hidden, false);
+  assert.match(a.find('.wood-colors h3').textContent, /Wild Draw Four/);
+  assert.equal(b.find('.wood-colors').hidden, true);
+  press(a, a.doc.activeElement, 'Escape');
+  assert.equal(a.doc.activeElement, wild);
+  assert.equal(a.find('#board-size').getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(saved().state, before.state);
+  wild.click();
+  a.find('.wood-color[data-suit="sun"]').click();
+  await settle();
+  const guest = await visit(t, site, { storage: b.close() });
+  assert.equal(guest.find('.wood-top').getAttribute('aria-label'), 'Top card, Wild Draw Four');
+  assert.equal(guest.find('.wood-match').textContent, 'Yellow sun');
+  assert.equal(guest.all('.wood-hand button').length, 6);
+  assert.equal(guest.find('.wood-hand button:enabled'), null);
+  assert.equal(guest.find('.wood-draw').disabled, true);
+  assert.match(guest.find('#last-move-status').textContent, /picked yellow sun\. You drew four cards and lost a turn/);
+  assert.match(a.find('.wood-last').textContent, /Your partner drew four cards\. Play again/);
+  assert.equal(a.find('.wood-hand [data-suit="leaf"]').disabled, true);
+  a.find('.wood-hand [data-suit="sun"]').click();
+  await settle();
+  await guest.refresh();
+  assert.equal(guest.find('#status-title').textContent, 'Your turn');
+  assert.equal(guest.find('.wood-hand [data-rank="+4"]').disabled, false);
+  assert.equal(saved().state.turn, 1);
 });
 
 test('a first-time guest sees the privacy note before taking a seat and an old invite remains usable', async t => {
@@ -938,6 +1076,7 @@ test('ending play clears both boards, open dialogs and shared questions but keep
 test('both players see the idle warning with different clocks, and only the host can extend before the cap', async t => {
   const site = await session(t, 'tic-tac-toe');
   const { a, b, advance } = site;
+  b.find('#board-size').click();
   const minute = 60_000;
   a.window.Date.now = () => Date.now() + 8 * 60 * minute;
   b.window.Date.now = () => Date.now() - 3 * 60 * minute;
@@ -979,6 +1118,7 @@ test('both players see the idle warning with different clocks, and only the host
   for (const tab of [a, b]) {
     assert.equal(tab.find('#notice-title').textContent, 'This room is closed');
     assert.equal(tab.find('#game-board').childElementCount, 0);
+    assert.equal(tab.doc.body.classList.contains('board-enlarged'), false);
     assert.equal(tab.find('#custom-prompts').value, '');
     assert.equal(tab.find('dialog[open]'), null);
     assert.equal(tab.window.sessionStorage.length, 0);

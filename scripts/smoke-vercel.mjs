@@ -74,13 +74,20 @@ export async function exerciseRoom(origin, send = fetch) {
         assert.ok(hands.every(state => state.hand.length === 7 && state.otherCount === 7));
         assert.ok(active.hand.every(c => !hands[1 - turn].hand.some(other => other.id === c.id)));
         const card = active.hand.find(c => active.playable.includes(c.id));
-        const move = card ? { action: 'play', card: card.id, suit: card.rank === 'rainbow' ? 'leaf' : undefined }
+        const move = card ? { action: 'play', card: card.id, suit: card.suit === null ? 'leaf' : undefined }
           : { action: 'draw' };
         const played = await api('move', { version, token: turn ? guest.token : host.token, move });
         version = played.room.version;
         const seen = await api('view', { token: turn ? host.token : guest.token });
         assert.equal(seen.room.state.otherCount, card ? 6 : 8);
         assert.deepEqual(seen.room.state.top, played.room.state.top);
+        if (card) {
+          const extra = card.rank === '+4' ? 4 : card.rank === '+2' ? 2 : 0;
+          const again = extra > 0 || card.rank === 'hop' || card.rank === 'reverse';
+          assert.equal(seen.room.state.hand.length, 7 + extra);
+          assert.equal(seen.room.state.turn, again ? turn : 1 - turn);
+          assert.equal(seen.room.state.suit, card.suit ?? 'leaf');
+        }
       }
     }
     const back = await api('join', { rejoinKey: recovery, resumeOnly: true });

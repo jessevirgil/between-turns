@@ -318,8 +318,14 @@
 .wood-card[data-suit="wild"] svg { width: 88%; top: 8%; left: 6%; }
 .wood-rank { font: 700 73cqw/1 var(--display); letter-spacing: -.065em; }
 [data-rank="hop"] .wood-rank { font-size: 39cqw; }
+[data-rank="reverse"] .wood-rank { display: grid; justify-items: center; font-size: 23cqw; letter-spacing: -.045em; }
+[data-rank="reverse"] .wood-rank svg { position: static; width: 38cqw; }
+[data-rank="reverse"] > svg { width: 29%; }
 [data-rank="grow"] .wood-rank, [data-rank="+2"] .wood-rank { font-size: 56cqw; }
 .wood-rainbow { align-self: end; margin-bottom: 24%; font: 710 36cqw/1 var(--display); letter-spacing: -.04em; }
+.wood-card[data-rank="+4"] svg { top: 2%; left: 15%; width: 70%; }
+[data-rank="+4"] .wood-rainbow { margin-bottom: 10%; font-size: 26cqw; }
+.wood-plus-four { display: block; font-size: 49cqw; }
 .wood-top, .wood-back { width: clamp(64px, 20cqw, 104px); }
 .wood-draw {
   display: grid;
@@ -433,4 +439,61 @@
   .wood-guide { width: 100%; text-align: center; }
   .wood-match { flex-direction: row; justify-content: center; align-items: center; gap: 8px; }
   .wood-last { margin-top: 4px; }
+}
+
+.board-enlarged #game-board:is([data-game="wildwood-cards"], [data-game="build-a-world"],
+  [data-game="vision-board"], [data-game="discover-your-strengths"]) { padding: 0; }
+.board-enlarged .game-board > :is(.stories, .scene-editor, .wood-table) { width: min(100%, 1500px); }
+.board-enlarged .scene-canvas { height: clamp(240px, 100cqh - 255px, 58cqw); }
+.board-enlarged .scene-piece { --side: clamp(56px, min(13cqw, 19cqh), 175px); }
+.board-enlarged .scene-piece[data-size="0"] { --side: clamp(42px, min(9cqw, 13cqh), 122px); }
+.board-enlarged .scene-piece[data-size="2"] { --side: clamp(79px, min(18cqw, 26cqh), 235px); }
+.board-enlarged .stories { max-width: 1080px; }
+.board-enlarged .story-choice { font-size: clamp(1rem, 2.2cqw, 1.35rem); }
+.board-enlarged #game-board[data-game="wildwood-cards"] {
+  background: linear-gradient(#f1f3e6, var(--porcelain) 76%);
+}
+.board-enlarged .wood-table {
+  --card: min(11.4cqw, max(68px, 20cqh - 20px), 155px);
+  container-type: inline-size;
+  background: transparent;
+}
+.board-enlarged .wood-top, .board-enlarged .wood-back { width: clamp(64px, min(20cqw, 22cqh), 185px); }
+.board-enlarged .wood-guide { width: min(42%, 310px); }
+.board-enlarged .wood-match { font-size: clamp(1rem, 2.4cqw, 1.55rem); }
+.board-enlarged .wood-last, .board-enlarged .wood-effect { font-size: clamp(.9rem, 1.6cqw, 1.1rem); }
+@container (min-width: 551px) {
+  .board-enlarged .wood-hand:has(> :nth-child(8)) { --card: min(9.9cqw, max(62px, 18cqh)); }
+  .board-enlarged .wood-hand:has(> :nth-child(9)) { --card: clamp(52px, 8.6cqw, 18cqh); }
+  .board-enlarged .wood-hand:has(> :nth-child(10)) { --card: clamp(52px, 7.5cqw, 18cqh); }
+  .board-enlarged .wood-table:has(.wood-hand > :nth-child(11)) :is(.wood-top, .wood-back) {
+    width: clamp(76px, min(17cqw, 17cqh), 152px);
+  }
+  .board-enlarged .wood-hand:has(> :nth-child(11)) {
+    --card: clamp(55px, min(11cqw, 12cqh), 115px);
+    margin-inline: auto;
+  }
+  .board-enlarged .wood-hand:has(> :nth-child(11)):not(:has(> :nth-child(15))) {
+    max-width: calc(7 * var(--card) + 6 * clamp(10px, 1.9cqw, 18px));
+  }
+}
+@container (max-width: 550px) {
+  .board-enlarged .wood-table { --card: min(20cqw, 91px); }
+}
+@container (max-width: 365px) {
+  .board-enlarged .wood-opponent { padding-block: 9px; }
+  .board-enlarged .wood-center { gap: 12px; padding: 12px 5px; }
+  .board-enlarged .wood-guide { width: 38%; text-align: start; }
+  .board-enlarged .wood-match { display: block; font-size: .9rem; }
+  .board-enlarged .wood-match svg { display: block; margin-bottom: 4px; }
+  .board-enlarged .wood-hand-title { margin-block: 10px; }
+  .board-enlarged .wood-effect { margin-top: 12px; font-size: .85rem; }
+}
+@container (max-height: 540px) {
+  .board-enlarged .wood-table { padding-bottom: 10px; }
+  .board-enlarged .wood-opponent { padding-block: 7px; }
+  .board-enlarged .wood-color { min-height: 44px; padding-block: 4px; }
+  .board-enlarged .wood-colors h3, .board-enlarged .wood-hand-title { margin-block: 8px; }
+  .board-enlarged .wood-colors .action-button { margin-top: 9px; }
+  .board-enlarged .wood-center { padding-block: 13px; }
 }

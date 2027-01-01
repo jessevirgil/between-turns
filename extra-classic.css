@@ -319,3 +319,14 @@
   .mancala-store { padding-inline: 7px; }
   .mancala-store-label { font-size: .76rem; }
 }
+
+.board-enlarged .classic-checkers { width: min(100%, max(300px, 100cqh - 32px)); }
+.board-enlarged .classic-dots { width: min(100%, max(280px, 100cqh - 48px)); }
+.board-enlarged .classic-mancala { width: min(100%, clamp(480px, 220cqh - 300px, 1200px)); }
+.board-enlarged .classic-meadow { width: min(100%, max(420px, 130cqh - 140px)); }
+.board-enlarged .meadow-space { min-height: clamp(50px, 25cqh - 34px, 17cqw); }
+.board-enlarged .meadow-step { font-size: clamp(.75rem, 2.7cqmin, 1.45rem); }
+.board-enlarged .meadow-token { width: clamp(12px, 4cqmin, 32px); }
+.board-enlarged .checker-piece { font-size: clamp(1rem, 3cqmin, 2rem); }
+.board-enlarged .mancala-pit-total { font-size: clamp(1.1rem, 4.5cqmin, 2.7rem); }
+.board-enlarged .mancala-pit-label { font-size: clamp(.65rem, 2cqmin, 1.1rem); }

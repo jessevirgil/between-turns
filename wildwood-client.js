@@ -1,23 +1,32 @@
 import { element, button, picture, setText } from './activity-ui.js';
 
 const suits = { sun: 'Yellow sun', leaf: 'Green leaf', wave: 'Blue wave', bloom: 'Red flower' };
-const ranks = { hop: 'Skip', grow: '+1', '+2': 'Draw Two', rainbow: 'Wild' };
-const label = card => [suits[card.suit], ranks[card.rank] ?? String(card.rank)].filter(Boolean).join(' ');
+const actions = {
+  hop: ['Skip', 'Play again'],
+  reverse: ['Reverse', 'With two players, you play again'],
+  grow: ['+1', 'Your partner draws one'],
+  '+2': ['Draw Two', 'Your partner draws two and loses a turn'],
+  rainbow: ['Wild', 'Choose a color'],
+  '+4': ['Wild Draw Four', 'Choose a color. Your partner draws four and loses a turn'],
+};
+const rankName = rank => actions[rank]?.[0] ?? String(rank);
+const label = card => [suits[card.suit], rankName(card.rank)].filter(Boolean).join(' ');
 const count = n => n + (n === 1 ? ' card' : ' cards');
 
 function decorate(node, card) {
   node.dataset.suit = card.suit || 'wild';
   node.dataset.rank = card.rank;
   node.setAttribute('aria-label', label(card));
-  if (card.rank === 'rainbow') {
-    node.replaceChildren(picture('rainbow'), element('span', 'wood-rainbow', 'Wild'));
+  node.title = actions[card.rank]?.join(' • ') ?? label(card);
+  if (card.suit === null) {
+    const name = element('span', 'wood-rainbow', 'Wild');
+    if (card.rank === '+4') name.append(element('span', 'wood-plus-four', '+4'));
+    node.replaceChildren(picture('rainbow'), name);
   } else {
-    node.replaceChildren(picture('mark-' + card.suit),
-      element('span', 'wood-rank', card.rank === '+2' ? '+2' : ranks[card.rank] ?? String(card.rank)), picture('mark-' + card.suit));
+    const rank = element('span', 'wood-rank', card.rank === '+2' ? '+2' : rankName(card.rank));
+    if (card.rank === 'reverse') rank.prepend(picture('turn-back'));
+    node.replaceChildren(picture('mark-' + card.suit), rank, picture('mark-' + card.suit));
   }
-  node.title = card.rank === 'hop' ? 'Skip • Play again' : card.rank === 'grow' ? '+1 • Your partner draws one'
-    : card.rank === '+2' ? 'Draw Two • Your partner draws two, then plays'
-    : card.rank === 'rainbow' ? 'Wild • Choose a color' : label(card);
 }
 
 function lastPlay(state, player) {
@@ -27,12 +36,17 @@ function lastPlay(state, player) {
   const who = mine ? 'You' : 'Your partner';
   if (last.kind === 'pass') return who + ' passed.';
   if (last.kind === 'draw') return who + ' drew a card.';
-  if (!state.result) {
-    if (state.top.rank === 'rainbow') return who + ' picked ' + suits[state.suit].toLowerCase() + '.';
-    if (state.top.rank === 'grow' || state.top.rank === '+2') {
-      return (mine ? 'Your partner' : 'You') + (last.drawCount === 2 ? ' drew two extra cards.' : ' drew an extra card.');
-    }
-    if (state.top.rank === 'hop') return who + ' played Skip and ' + (mine ? 'go' : 'goes') + ' again.';
+  if (state.result) return who + ' played ' + label(state.top) + '.';
+  const picked = state.top.suit === null ? who + ' picked ' + suits[state.suit].toLowerCase() + '. ' : '';
+  if (last.drawCount) {
+    const amount = ['no', 'one', 'two', 'three', 'four'][last.drawCount];
+    const drawn = (mine ? 'Your partner' : 'You') + ' drew ' + amount + (last.drawCount === 1 ? ' card' : ' cards');
+    if (state.turn !== last.player) return drawn + '.';
+    return picked + drawn + (mine ? '. Play again.' : ' and lost a turn.');
+  }
+  if (picked) return picked.trim();
+  if (state.top.rank === 'hop' || state.top.rank === 'reverse') {
+    return who + ' played ' + rankName(state.top.rank) + ' and ' + (mine ? 'go' : 'goes') + ' again.';
   }
   return who + ' played ' + label(state.top) + '.';
 }
@@ -74,13 +88,14 @@ function setup({ board, move }) {
   colors.setAttribute('aria-label', 'Choose the next color');
   colors.hidden = true;
   const choices = element('div', 'wood-color-options');
-  colors.append(element('h3', '', 'Pick the next color'), choices);
-  let rainbow = null;
+  const colorTitle = element('h3', '', 'Pick the next color');
+  colors.append(colorTitle, choices);
+  let pendingWild = null;
   const cards = new Map();
   const choose = suit => {
-    if (rainbow === null) return;
-    const card = rainbow;
-    rainbow = null;
+    if (!pendingWild) return;
+    const card = pendingWild.id;
+    pendingWild = null;
     showColors(false);
     move({ action: 'play', card, suit });
   };
@@ -95,13 +110,15 @@ function setup({ board, move }) {
     // Leave your remaining colors in view while choosing the next one.
     center.hidden = visible;
     hand.inert = visible;
-    if (visible) choices.firstElementChild.focus({ preventScroll: true });
+    effect.hidden = visible || !effect.textContent;
+    // The card may have been selected far down a long hand.
+    if (visible) choices.firstElementChild.focus();
   }
   function cancel() {
-    const origin = cards.get(rainbow);
-    rainbow = null;
+    const origin = cards.get(pendingWild?.id);
+    pendingWild = null;
     showColors(false);
-    origin?.focus({ preventScroll: true });
+    origin?.focus();
   }
   colors.append(button('action-button quiet-button', 'Cancel', cancel));
   colors.addEventListener('keydown', event => {
@@ -115,8 +132,9 @@ function setup({ board, move }) {
 
   function makeCard(card) {
     const control = button('wood-card', '', () => {
-      if (card.rank === 'rainbow') {
-        rainbow = card.id;
+      if (card.suit === null) {
+        pendingWild = card;
+        setText(colorTitle, card.rank === '+4' ? 'Wild Draw Four · Pick a color' : 'Pick the next color');
         showColors(true);
       } else move({ action: 'play', card: card.id });
     });
@@ -126,8 +144,8 @@ function setup({ board, move }) {
 
   return (state, canMove, room) => {
     const { top: face, otherCount, suit, playable, canDraw, empty, result } = state;
-    if (rainbow !== null && (!canMove || !playable.includes(rainbow))) {
-      rainbow = null;
+    if (pendingWild && (!canMove || !playable.includes(pendingWild.id))) {
+      pendingWild = null;
       showColors(false);
     }
     const shown = Math.min(otherCount, 10);
@@ -147,7 +165,7 @@ function setup({ board, move }) {
       match.dataset.suit = suit;
       match.replaceChildren(picture('mark-' + suit), matchText);
     }
-    const alternative = face.rank === 'rainbow' ? '' : ' or ' + (ranks[face.rank] ?? face.rank);
+    const alternative = face.suit === null ? '' : ' or ' + rankName(face.rank);
     setText(matchText, result ? 'Round over' : suits[suit] + alternative);
     const message = lastPlay(state, room.player);
     setText(last, message || 'Match this card or play a Wild.');
@@ -171,12 +189,13 @@ function setup({ board, move }) {
       cards.get(card.id).disabled = !canMove || !playable.includes(card.id);
     }
     hand.dataset.turn = canMove && !canDraw;
+    const ranks = new Set(state.hand.map(card => card.rank));
     const tips = [];
-    if (!result && state.hand.some(c => c.rank === 'hop')) tips.push('Skip lets you play again.');
-    if (!result && state.hand.some(c => c.rank === '+2')) tips.push('With +2, your partner draws two and then plays.');
-    if (!result && state.hand.some(c => c.rank === 'grow')) tips.push('+1 gives your partner a card.');
-    if (!result && state.hand.some(c => c.rank === 'rainbow')) tips.push('Wild lets you pick a color.');
-    effect.hidden = !tips.length || rainbow !== null;
+    if (ranks.has('hop') || ranks.has('reverse')) tips.push('Skip and Reverse let you play again.');
+    if (ranks.has('grow')) tips.push('+1 gives your partner a card.');
+    if (ranks.has('rainbow') || ranks.has('+4')) tips.push('Wild cards let you pick a color.');
+    if (ranks.has('+2') || ranks.has('+4')) tips.push('+2 and +4 make your partner draw and miss a turn.');
+    effect.hidden = Boolean(result || !tips.length || pendingWild);
     setText(effect, tips.join(' '));
     const mine = state.lastMove?.player === room.player;
     if (state.lastMove?.kind === 'play' && !result && (mine ? state.hand.length : otherCount) === 1) {
@@ -194,7 +213,7 @@ export const un = {
   hint(state) {
     if (state.canPass) return 'Your new card fits! Play it now or choose Pass.';
     if (state.canDraw) return state.empty ? 'No cards left to draw. Choose Pass.' : 'No match this time. Draw one card.';
-    if (state.hand.some(card => card.rank === 'rainbow')) return 'Match the top card or pick a new color with a Wild.';
+    if (state.hand.some(card => card.suit === null)) return 'Match the top card or play a Wild.';
     return 'Play an outlined card from your hand.';
   },
   setup,

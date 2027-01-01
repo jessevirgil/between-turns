@@ -115,14 +115,24 @@
 
       <div class="room-layout" id="room-layout">
         <section class="game-panel" id="game-panel" aria-label="Game board" hidden>
-          <div class="game-status" id="game-status" role="status" aria-atomic="true" tabindex="-1">
-            <span class="turn-icon" id="turn-icon" aria-hidden="true"></span>
-            <div>
-              <h2 id="status-title"></h2>
-              <p id="status-detail"></p>
+          <div class="game-bar" id="game-bar">
+            <div class="game-status" id="game-status" role="status" aria-atomic="true" tabindex="-1">
+              <span class="turn-icon" id="turn-icon" aria-hidden="true"></span>
+              <div>
+                <h2 id="status-title"></h2>
+                <p id="status-detail"></p>
+              </div>
+              <span class="latest-indicator" id="latest-indicator" aria-hidden="true" hidden>Last move</span>
+              <span class="sr-only" id="last-move-status"></span>
             </div>
-            <span class="latest-indicator" id="latest-indicator" aria-hidden="true" hidden>Last move</span>
-            <span class="sr-only" id="last-move-status"></span>
+            <button class="action-button quiet-button board-size" id="board-size" type="button"
+                    aria-controls="game-board" aria-expanded="false" title="Enlarge the game in this window">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 10V4h6m4 16h6v-6M4 4l6 6m10 10-6-6"/>
+                <path d="M4 10h6V4m4 16v-6h6M4 4l6 6m10 10-6-6"/>
+              </svg>
+              <span id="board-size-label">Enlarge</span>
+            </button>
           </div>
           <div id="game-board" class="game-board"></div>
           <div id="action-error" class="action-error" role="status" hidden></div>

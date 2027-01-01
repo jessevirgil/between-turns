@@ -14,7 +14,7 @@ function firstMove(id, state) {
     case 'wildwood-cards': {
       const [card] = gameView(id, state, 0).playable;
       if (card === undefined) return { action: 'draw' };
-      const wild = state.hands[0].find(c => c.id === card).rank === 'rainbow';
+      const wild = state.hands[0].find(c => c.id === card).suit === null;
       return { action: 'play', card, suit: wild ? 'leaf' : undefined };
     }
     case 'checkers': return { from: 40, to: 33 };

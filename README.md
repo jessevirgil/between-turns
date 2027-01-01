@@ -28,6 +28,8 @@ The browser stores a random secret in local storage. It uses Web Crypto to deriv
 
 Once you pick a game, open **How to play** below its title to see the goal, what to do, and how the game ends. Each player can read the guide independently. Switching games closes the guide and loads the new instructions.
 
+Choose **Enlarge** beside the turn indicator to fill your browser window with the game. Your partner’s view stays the same. You’ll still see shared prompts and room time warnings. Choose **Restore** or press **Escape** to return to the room. Switching games also restores the room view.
+
 **New round** asks before clearing unfinished progress. Choose **Keep playing** to leave the board as it is. Finished rounds restart in one click.
 
 Both players can vote at once and edit different parts of a shared board. Drawing strokes, blocks and note changes appear while they save. Starting another round discards any pending edits from the old one. **Prompt Wheel** keeps its labels when you switch games in the same room.
@@ -39,7 +41,7 @@ Both players can vote at once and edit different parts of a shared board. Drawin
 - Each board holds up to 32 pictures and stays in its room when you switch games or rejoin. **Clear board** asks for confirmation and clears just that board for both players. When the room expires, both boards expire with it. No photo uploads or names are needed.
 - In **Discover Your Strengths**, each player picks a way to help a story character, suggests **Something else** aloud or passes. Choices stay hidden until both players respond. Either player can finish at any time. There’s no score or profile.
 - **Ultimate Tic-Tac-Toe** has nine small boards. Play on any open board every turn. Three marks in a line claim a board. Three claimed boards in a line win the game. Tied boards count for neither player. Use Tab to move between boards and the arrow keys to find an open square.
-- In **Un**, each player starts with seven private cards. Match the color, number or action, or use a Wild to pick the next color. Skip gives you another turn. Draw Two (+2) gives your partner two extra cards, then they play. If you can’t match, draw one. If it fits, play it now or pass. Both players see “Un!” when either has one card left. The first player to run out of cards wins.
+- In **Un**, each player starts with seven private cards. Match the color, number or action. Skip and Reverse both give you another turn. Either Wild can be played on any color and lets you choose the next color. With Draw Two (+2) or Wild Draw Four (+4), your partner automatically draws that many cards and loses a turn. If you can’t match, draw one. If it fits, play it now or pass. Both players see “Un!” when either has one card left. Playing your last card immediately ends the round.
 
 ## Conversation prompts
 

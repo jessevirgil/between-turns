@@ -405,3 +405,13 @@
     transition: none;
   }
 }
+
+.board-enlarged .session-pane { width: min(100%, max(360px, 133cqh - 245px)); }
+.board-enlarged .session-mirror:has([data-referenced="true"]) {
+  width: min(100%, max(640px, 266cqh - 470px));
+}
+.board-enlarged .session-tower-pane { width: min(100%, clamp(410px, 86cqh, 820px)); }
+.board-enlarged .session-tower { width: 95%; }
+.board-enlarged .session-tower-block { min-height: clamp(33px, 10cqh - 14px, 70px); }
+.board-enlarged .session-wheel-pane { width: min(100%, 800px); }
+.board-enlarged .session-wheel-visual { width: min(80%, clamp(220px, 100cqh - 275px, 560px)); }

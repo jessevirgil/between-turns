@@ -220,3 +220,7 @@
     padding-inline: 4px;
   }
 }
+
+.board-enlarged .creative-builder { width: min(100%, max(300px, 100cqh - 55px)); }
+.board-enlarged .creative-lab { width: min(100%, clamp(490px, 150cqh, 1100px)); }
+.board-enlarged .creative-lab .lab-note { min-height: clamp(38px, 16cqh - 24px, 9cqw); }

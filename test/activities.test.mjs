@@ -121,9 +121,10 @@ test('Un deals seven private cards each and starts with a number from an origina
   assert.equal(new Set(deck.map(c => c.id)).size, deck.length);
   for (const suit of ['sun', 'bloom', 'wave', 'leaf']) {
     const ranks = new Set(deck.filter(c => c.suit === suit).map(c => c.rank));
-    assert.deepEqual(ranks, new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 'hop', '+2']));
+    assert.deepEqual(ranks, new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 'hop', 'reverse', '+2']));
+    assert.equal(deck.filter(c => c.suit === suit && c.rank === 'reverse').length, 2);
   }
-  assert.ok(deck.some(c => c.rank === 'rainbow'));
+  for (const rank of ['rainbow', '+4']) assert.equal(deck.filter(c => c.suit === null && c.rank === rank).length, 4);
   assert.equal(gameView(wood, state, 0).canDraw, false);
 });
 
@@ -161,23 +162,102 @@ test('Un lets only the drawing player play an immediate match or pass, even afte
   assert.equal(start.hands[0].length, 1);
 });
 
-test('Un matches actions across colors, skips a turn and refills between the two draws', () => {
+test('Un skips the recipient after +2, even across a refill, and only the sender can play again', () => {
   const state = {
     ...createGame(wood), suit: 'wave', stock: [card(8, 'leaf', 9)], pile: [card(0, 'wave', 'hop')],
-    hands: [[card(1, 'sun', 'hop'), card(2, 'sun', '+2'), card(3, 'bloom', 4)], [card(4, 'leaf', '+2')]],
+    hands: [[card(1, 'sun', 'hop'), card(2, 'sun', '+2'), card(3, 'bloom', 4), card(5, 'bloom', '+2')], [card(4, 'leaf', '+2')]],
   };
   assert.ok(playMove(wood, state, 0, { action: 'play', card: 1 }));
   assert.equal(state.turn, 0);
   assert.equal(state.lastMove.turnEnded, true);
   assert.ok(playMove(wood, state, 0, { action: 'play', card: 2 }));
-  assert.equal(state.turn, 1);
+  assert.equal(state.turn, 0);
   assert.equal(state.hands[1].length, 3);
   assert.equal(state.lastMove.drawCount, 2);
   assert.deepEqual(state.pile, [card(2, 'sun', '+2')]);
-  assert.ok(playMove(wood, state, 1, { action: 'play', card: 4 }));
-  assert.equal(state.hands[0].length, 3);
+  assert.equal(playMove(wood, state, 1, { action: 'play', card: 4 }), false);
+  assert.ok(playMove(wood, state, 0, { action: 'play', card: 5 }));
+  assert.equal(state.hands[1].length, 5);
   assert.equal(state.turn, 0);
+  assert.equal(state.suit, 'bloom');
+});
+
+test('Un Reverse matches by color or action and returns play to the same player', () => {
+  const state = {
+    ...createGame(wood, 1), suit: 'wave', pile: [card(0, 'wave', 2)],
+    hands: [[card(1, 'sun', 3)], [card(2, 'wave', 'reverse'), card(3, 'leaf', 'reverse'), card(4, 'leaf', 1), card(5, 'sun', 7)]],
+  };
+  assert.deepEqual(gameView(wood, state, 1).playable, [2]);
+  assert.equal(playMove(wood, state, 1, { action: 'play', card: 2, suit: 'sun' }), false);
+  for (const id of [2, 3]) {
+    assert.ok(playMove(wood, state, 1, { action: 'play', card: id }));
+    assert.equal(state.turn, 1);
+    assert.equal(state.lastMove.turnEnded, true);
+    assert.deepEqual(state.hands[0], [card(1, 'sun', 3)]);
+  }
   assert.equal(state.suit, 'leaf');
+  assert.ok(playMove(wood, state, 1, { action: 'play', card: 4 }));
+  assert.equal(state.turn, 0);
+});
+
+test('Un Wild Draw Four requires a color, draws privately across a reshuffle and skips exactly one turn', () => {
+  const state = {
+    ...createGame(wood), suit: 'leaf', stock: [card(6, 'sun', 7)],
+    pile: [card(0, 'sun', 4), card(1, 'wave', 3), card(2, 'leaf', 3)],
+    hands: [[card(3, null, '+4'), card(4, 'leaf', 6), card(5, 'sun', 8)], [card(7, 'sun', 1)]],
+  };
+  const original = structuredClone(state);
+  for (const suit of [undefined, null, '', 'purple', ['sun']]) {
+    assert.equal(playMove(wood, state, 0, { action: 'play', card: 3, suit }), false);
+    assert.deepEqual(state, original);
+  }
+  assert.ok(playMove(wood, state, 0, { action: 'play', card: 3, suit: 'sun' }));
+  assert.deepEqual(state.pile, [card(3, null, '+4')]);
+  assert.equal(state.suit, 'sun');
+  assert.equal(state.turn, 0);
+  assert.equal(state.hands[1].length, 5);
+  const mine = gameView(wood, state, 0);
+  assert.deepEqual(mine.playable, [5]);
+  assert.equal(mine.otherCount, 5);
+  assert.deepEqual(mine.lastMove, { kind: 'play', player: 0, event: 'match', turnEnded: true, drawCount: 4 });
+  const other = gameView(wood, state, 1);
+  assert.deepEqual(other.playable, []);
+  assert.ok(!other.canPass && !other.canDraw);
+  assert.equal(playMove(wood, state, 1, { action: 'play', card: 7 }), false);
+  assert.ok(playMove(wood, state, 0, { action: 'play', card: 5 }));
+  assert.equal(state.turn, 1);
+  assert.ok(gameView(wood, state, 1).playable.includes(7));
+});
+
+test('Un can play a newly drawn +4, exhaust the stock and still pass play correctly', () => {
+  const state = {
+    ...createGame(wood), suit: 'sun', stock: [card(1, null, '+4')], pile: [card(0, 'sun', 9)],
+    hands: [[card(2, 'leaf', 4)], [card(3, 'bloom', 5)]],
+  };
+  assert.ok(playMove(wood, state, 0, { action: 'draw' }));
+  assert.ok(gameView(wood, state, 0).canPass);
+  assert.ok(playMove(wood, state, 0, { action: 'play', card: 1, suit: 'bloom' }));
+  assert.equal(state.lastMove.drawCount, 1);
+  assert.equal(state.turn, 0);
+  assert.ok(!gameView(wood, state, 0).canPass);
+  assert.ok(gameView(wood, state, 0).empty);
+  assert.ok(playMove(wood, state, 0, { action: 'draw' }));
+  assert.equal(state.turn, 1);
+  assert.equal(state.result, null);
+});
+
+test('Un ends immediately on a final Reverse or Wild Draw Four', () => {
+  for (const last of [card(1, 'leaf', 'reverse'), card(1, null, '+4')]) {
+    const state = {
+      ...createGame(wood), suit: 'leaf', pile: [card(0, 'leaf', 4)],
+      hands: [[last], [card(2, 'wave', 1)]],
+    };
+    const play = { action: 'play', card: 1, suit: last.suit === null ? 'wave' : undefined };
+    assert.ok(playMove(wood, state, 0, play));
+    assert.equal(state.winner, 0);
+    assert.equal(state.hands[1].length, 1);
+    assert.equal(playMove(wood, state, 1, { action: 'play', card: 2 }), false);
+  }
 });
 
 test('Un still accepts a +1 left in an older saved hand and ends on the last card', () => {
